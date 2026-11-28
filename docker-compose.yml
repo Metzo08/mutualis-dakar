@@ -147,6 +147,7 @@ services:
       DB_HOST: postgres
       DB_PORT: 5432
       DB_NAME: ${DB_NAME:-mutualis}
+      AUTH_TYPE: scram-sha-256
       POOL_MODE: transaction
       MAX_CLIENT_CONN: 2000
       DEFAULT_POOL_SIZE: 50
@@ -296,6 +297,7 @@ services:
     volumes:
       - ./nginx.conf:/etc/nginx/nginx.conf:ro
       - ./nginx.d:/etc/nginx/conf.d:ro
+      - ./dist:/usr/share/nginx/html:ro
       # Let's Encrypt pour le certificat. Le domaine doit pointer vers cette
       # machine et le port 80 être joignable pour la validation.
       - certbot_conf:/etc/letsencrypt
