@@ -170,7 +170,7 @@ services:
   # tenables si les fichiers vivaient sur le disque ou en Base64 en base.
   # Le bucket reste PRIVÉ : lecture uniquement via GET /api/documents/...
   minio:
-    image: minio/minio:latest
+    image: cgr.dev/chainguard/minio:latest
     restart: unless-stopped
     command: server /data --console-address ":9001"
     environment:
@@ -180,22 +180,16 @@ services:
       - "127.0.0.1:9001:9001"   # Console d'admin : UNIQUEMENT en local sur le VPS (ssh -L)
     volumes:
       - minio_data:/data
-    healthcheck:
-      test: ["CMD", "mc", "ready", "local"]
-      interval: 15s
-      timeout: 5s
-      retries: 5
-      start_period: 15s
     networks: [privnet]
 
   # Création automatique du bucket privé mutualis-csu au démarrage
   minio-init:
     image: alpine:latest
     depends_on:
-      minio:
-        condition: service_healthy
+      - minio
     entrypoint: >
       /bin/sh -c "
+      sleep 5 &&
       apk add --no-cache curl &&
       curl -fsSL https://dl.min.io/client/mc/release/linux-amd64/mc -o /usr/local/bin/mc &&
       chmod +x /usr/local/bin/mc &&
@@ -328,37 +322,27 @@ services:
       while :; do certbot renew --webroot -w /var/www/certbot --quiet;
       sleep 12h & wait $${!}; done"
 
-  # ── Sauvegarde automatique PostgreSQL vers MinIO (rétention 30 jours) ─────
+  # ── Sauvegarde automatique PostgreSQL quotidienne (rétention 30 jours) ─────
   postgres-backup:
     image: postgres:17-alpine
     restart: unless-stopped
     depends_on:
       postgres:
         condition: service_healthy
-      minio:
-        condition: service_healthy
     environment:
       PGHOST: postgres
       PGUSER: ${DB_USER:-postgres}
       PGPASSWORD: ${DB_PASSWORD:?DB_PASSWORD obligatoire}
       PGDATABASE: ${DB_NAME:-mutualis}
-      MINIO_USER: ${S3_ACCESS_KEY:?}
-      MINIO_PASS: ${S3_SECRET_KEY:?}
       BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-30}
+    volumes:
+      - pg_backups:/backups
     entrypoint: >
       /bin/sh -c "
-      apk add --no-cache curl &&
-      curl -fsSL https://dl.min.io/client/mc/release/linux-amd64/mc -o /usr/local/bin/mc &&
-      chmod +x /usr/local/bin/mc &&
-      mc alias set local http://minio:9000 \"$${MINIO_USER}\" \"$${MINIO_PASS}\" &&
-      mc mb --ignore-existing local/mutualis-backups &&
-      mc anonymous set none local/mutualis-backups &&
       while true; do
         TS=$$(date -u +%Y%m%d-%H%M%S);
-        pg_dump --no-owner --no-acl | gzip -9 > \"/tmp/mutualis-$${TS}.sql.gz\" &&
-        mc cp \"/tmp/mutualis-$${TS}.sql.gz\" \"local/mutualis-backups/postgres/mutualis-$${TS}.sql.gz\" &&
-        rm -f \"/tmp/mutualis-$${TS}.sql.gz\" &&
-        mc rm --recursive --force --older-than \"$${BACKUP_RETENTION_DAYS}d\" local/mutualis-backups/postgres/ || true;
+        pg_dump --no-owner --no-acl | gzip -9 > \"/backups/mutualis-$${TS}.sql.gz\" &&
+        find /backups -name 'mutualis-*.sql.gz' -mtime +$${BACKUP_RETENTION_DAYS} -delete || true;
         sleep 86400;
       done
       "
@@ -370,6 +354,7 @@ networks:
 
 volumes:
   pgdata:
+  pg_backups:
   minio_data:
   certbot_conf:
   certbot_www:
