@@ -170,7 +170,7 @@ services:
   # tenables si les fichiers vivaient sur le disque ou en Base64 en base.
   # Le bucket reste PRIVÉ : lecture uniquement via GET /api/documents/...
   minio:
-    image: minio/minio:latest
+    image: quay.io/minio/minio:latest
     restart: unless-stopped
     command: server /data --console-address ":9001"
     environment:
@@ -190,7 +190,7 @@ services:
 
   # Création automatique du bucket privé mutualis-csu au démarrage
   minio-init:
-    image: minio/mc:latest
+    image: quay.io/minio/mc:latest
     depends_on:
       minio:
         condition: service_healthy
@@ -347,7 +347,7 @@ services:
       apk add --no-cache curl &&
       curl -fsSL https://dl.min.io/client/mc/release/linux-amd64/mc -o /usr/local/bin/mc &&
       chmod +x /usr/local/bin/mc &&
-      mc alias set local http://minio:9000 \"${MINIO_USER}\" \"${MINIO_PASS}\" &&
+      mc alias set local http://minio:9000 \"$${MINIO_USER}\" \"$${MINIO_PASS}\" &&
       mc mb --ignore-existing local/mutualis-backups &&
       mc anonymous set none local/mutualis-backups &&
       while true; do
@@ -355,7 +355,7 @@ services:
         pg_dump --no-owner --no-acl | gzip -9 > \"/tmp/mutualis-$${TS}.sql.gz\" &&
         mc cp \"/tmp/mutualis-$${TS}.sql.gz\" \"local/mutualis-backups/postgres/mutualis-$${TS}.sql.gz\" &&
         rm -f \"/tmp/mutualis-$${TS}.sql.gz\" &&
-        mc rm --recursive --force --older-than \"${BACKUP_RETENTION_DAYS}d\" local/mutualis-backups/postgres/ || true;
+        mc rm --recursive --force --older-than \"$${BACKUP_RETENTION_DAYS}d\" local/mutualis-backups/postgres/ || true;
         sleep 86400;
       done
       "
