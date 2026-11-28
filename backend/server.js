@@ -4112,9 +4112,13 @@ app.use((err, req, res, next) => {
   try {
     const { spawn } = require('child_process');
     const path = require('path');
-    const ttsProc = spawn('C:/Python313/python.exe', [path.join(__dirname, 'ttsServer.py')], {
+    const pythonBin = process.env.PYTHON_BIN || (process.platform === 'win32' ? 'C:/Python313/python.exe' : 'python3');
+    const ttsProc = spawn(pythonBin, [path.join(__dirname, 'ttsServer.py')], {
       stdio: ['ignore', 'pipe', 'pipe'],
       env: process.env
+    });
+    ttsProc.on('error', (err) => {
+      console.warn('[Voix Neural] TTS Python indisponible (non bloquant, repli voix navigateur) :', err.message);
     });
     ttsProc.stdout.on('data', (d) => process.stdout.write('[tts-5005] ' + d));
     ttsProc.stderr.on('data', (d) => process.stderr.write('[tts-5005] ' + d));
@@ -4146,6 +4150,9 @@ app.use((err, req, res, next) => {
     const piperProc = spawn(process.execPath, [path.join(__dirname, 'piperServer.js')], {
       stdio: ['ignore', 'pipe', 'pipe'],
       env: process.env
+    });
+    piperProc.on('error', (err) => {
+      console.warn('[Voix] Serveur Piper indisponible (non bloquant) :', err.message);
     });
     piperProc.stdout.on('data', (d) => process.stdout.write('[piper] ' + d));
     piperProc.stderr.on('data', (d) => process.stderr.write('[piper] ' + d));
