@@ -139,7 +139,7 @@ services:
   # Multiplexe jusqu'à 2000 connexions clientes simultanées (scans QR,
   # requêtes des mutuelles, téléconsultation) vers 50 connexions réelles PostgreSQL.
   pgbouncer:
-    image: edoburu/pgbouncer:v1.22.1
+    image: edoburu/pgbouncer:latest
     restart: unless-stopped
     environment:
       DB_USER: ${DB_USER:-postgres}
