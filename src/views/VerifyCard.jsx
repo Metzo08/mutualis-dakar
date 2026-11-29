@@ -652,30 +652,42 @@ export default function VerifyCard({ setView = null, citizenUser = null, setCiti
         setCmuNumber(queryRef);
         verify(queryRef);
       } else {
-        // Chargement prioritaire de la carte scannée en mémoire (ex: URSULE DIAME, BINETA SOW)
-        const scannedRaw = localStorage.getItem('cmu-last-verified-card') || localStorage.getItem('cmu-active-insured');
-        const activeId = localStorage.getItem('cmu-active-insured-id');
-        let cardCode = null;
-        if (scannedRaw) {
-          try {
-            const scanned = JSON.parse(scannedRaw);
-            cardCode = scanned.cmuNumber || scanned.cmuCode || scanned.rawCode || scanned.id;
-            // eslint-disable-next-line no-unused-vars -- Cache local illisible : on retente la vérification via le paramètre d'URL.
-          } catch (e) {}
+        // Priorité à l'assuré connecté (si présent), puis à une carte réellement scannée en session
+        const connectedCode = citizenUser
+          ? (citizenUser.cmuNumber || citizenUser.cmuId || '')
+          : '';
+        let cardCode = connectedCode || null;
+
+        if (!cardCode) {
+          const scannedRaw = localStorage.getItem('cmu-last-verified-card') || localStorage.getItem('cmu-active-insured');
+          if (scannedRaw) {
+            try {
+              const scanned = JSON.parse(scannedRaw);
+              const candidate = scanned.cmuNumber || scanned.cmuCode || scanned.rawCode || '';
+              if (candidate && candidate !== 'DKR_2600027.0') {
+                cardCode = candidate;
+              }
+            } catch (e) {}
+          }
         }
-        if (!cardCode && activeId) cardCode = activeId;
-        if (!cardCode && citizenUser) cardCode = citizenUser.cmuNumber || citizenUser.cmuId || citizenUser.id;
-        
-        const finalCode = cardCode || 'DKR_2600027.0';
-        setCmuNumber(finalCode);
-        verify(finalCode);
+
+        if (cardCode) {
+          setCmuNumber(cardCode);
+          verify(cardCode);
+        } else {
+          // Aucun code fourni : rester en état d'attente propre sans lancer de recherche fictive
+          setCmuNumber('');
+          setResult(null);
+          setDocResult(null);
+          setError('');
+        }
       }
     };
 
     handleCheckHash();
     window.addEventListener('hashchange', handleCheckHash);
     return () => window.removeEventListener('hashchange', handleCheckHash);
-  }, []);
+  }, [citizenUser?.cmuNumber]);
 
   // ──────────────────────────────────────────────────────────────────────
   //  AUCUNE CARTE DE DÉMONSTRATION N'EST RECONNUE.
@@ -735,6 +747,14 @@ export default function VerifyCard({ setView = null, citizenUser = null, setCiti
       if (!fallbackCode && activeId) fallbackCode = activeId;
       if (!fallbackCode && citizenUser) fallbackCode = citizenUser.cmuNumber || citizenUser.cmuId || citizenUser.id;
       target = fallbackCode || '';
+    }
+
+    if (!target) {
+      setLoading(false);
+      setError('');
+      setDocResult(null);
+      setResult(null);
+      return;
     }
 
     setLoading(true);
