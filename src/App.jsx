@@ -57,6 +57,25 @@ import './styles/views.css';
 // Socle utilitaire (compatibilité Bootstrap 5) — DOIT rester en dernier
 // pour pouvoir corriger les correctifs !important hérités de index.css.
 import './styles/utilities.css';
+import PwaInstallBanner from './components/PwaInstallBanner';
+
+// Purge automatique des anciens comptes de démonstration éventuellement restés en cache sur le navigateur / téléphone
+(function purgeDemoUsersFromBrowser() {
+  try {
+    const DEMO_CMU = new Set(['SN-DK-MED-8472', 'SN-DK-PIK-9021', 'SN-DK-UCAD-3012', 'SN-DK-BSF-9901']);
+    const DEMO_EMAILS = new Set(['modou.diop@csu.sn', 'modou.diop@example.com', 'awa.ndiaye@example.com', 'ibrahima.sarr@ucad.edu.sn', 'fatou.diallo@bsf.sn']);
+    ['cmu-citizen-user', 'cmu-last-verified-card', 'cmu-active-insured'].forEach((key) => {
+      const raw = localStorage.getItem(key);
+      if (!raw) return;
+      const obj = JSON.parse(raw);
+      const cmu = String(obj?.cmuNumber || obj?.cmu_number || '').trim().toUpperCase();
+      const mail = String(obj?.email || '').trim().toLowerCase();
+      if (DEMO_CMU.has(cmu) || DEMO_EMAILS.has(mail)) {
+        localStorage.removeItem(key);
+      }
+    });
+  } catch {}
+})();
 
 class ErrorBoundary extends Component {
   constructor(props) {
@@ -68,6 +87,16 @@ class ErrorBoundary extends Component {
   }
   componentDidCatch(error, errorInfo) {
     console.error("ErrorBoundary caught rendering exception:", error, errorInfo);
+    // Récupération automatique si un nouveau déploiement a changé le hash d'un module lazy (ex: Payments)
+    const msg = String(error?.message || '');
+    if (/Failed to fetch dynamically imported module|Importing a module script failed|ChunkLoadError/i.test(msg)) {
+      const alreadyReloaded = sessionStorage.getItem('senmutuelles-chunk-reload');
+      if (!alreadyReloaded) {
+        sessionStorage.setItem('senmutuelles-chunk-reload', '1');
+        window.location.reload();
+        return;
+      }
+    }
     fetch(`${window.API_BASE_URL}/api/log`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -1345,6 +1374,9 @@ export default function App() {
           </footer>
         </div>
       </div>
+
+      {/* Bannière d'installation PWA sur mobile & desktop */}
+      <PwaInstallBanner />
 
       {/* Mobile Tab Bar (Bottom Navigation for Mobile UX) */}
       <MobileTabBar view={view} setView={setView} lang={lang} />

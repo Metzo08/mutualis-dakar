@@ -43,6 +43,9 @@ async function run() {
   // 2. Supprimer les 2 comptes de démonstration du seed initial (Modou Diop / Awa Ndiaye)
   await pool.query(`DELETE FROM beneficiaries WHERE cmu_number IN ('SN-DK-MED-8472', 'SN-DK-PIK-9021')`).catch(() => {});
 
+  // 2b. S'assurer qu'un index unique existe sur cmu_number pour l'UPSERT idempotent
+  await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS idx_beneficiaries_cmu_number_uniq ON beneficiaries (cmu_number)`).catch(() => {});
+
   // 3. Upsert des bénéficiaires réels
   let inserted = 0;
   const oldIdToNewId = new Map();
