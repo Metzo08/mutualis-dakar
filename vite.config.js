@@ -21,7 +21,7 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['favicon.ico', 'robots.txt', 'apple-touch-icon.png'],
+      includeAssets: ['favicon.ico', 'robots.txt', 'apple-touch-icon.png', 'pwa-192.png', 'pwa-512.png', 'pwa-maskable-512.png', 'senmutuelles-sphere.png'],
       manifest: {
         name: 'SenMutuelles — Portail CMU',
         short_name: 'SenMutuelles',
@@ -42,56 +42,38 @@ export default defineConfig({
             short_name: 'Adhésion',
             description: 'Adhérer à une mutuelle de santé',
             url: '/#/services',
-            icons: [{ src: 'https://cdn-icons-png.flaticon.com/512/2966/2966327.png', sizes: '96x96' }]
+            icons: [{ src: '/pwa-192.png', sizes: '192x192', type: 'image/png' }]
           },
           {
             name: 'Paiement cotisation',
             short_name: 'Payer',
             description: 'Payer votre cotisation via Orange Money / Wave',
             url: '/#/payments',
-            icons: [{ src: 'https://cdn-icons-png.flaticon.com/512/2966/2966327.png', sizes: '96x96' }]
+            icons: [{ src: '/pwa-192.png', sizes: '192x192', type: 'image/png' }]
           },
           {
             name: 'Vérifier une carte CMU',
             short_name: 'Vérifier',
             description: 'Vérifier la validité d\'une carte d\'assuré',
             url: '/#/verify',
-            icons: [{ src: 'https://cdn-icons-png.flaticon.com/512/2966/2966327.png', sizes: '96x96' }]
+            icons: [{ src: '/pwa-192.png', sizes: '192x192', type: 'image/png' }]
           }
         ],
         icons: [
           {
-            src: 'https://cdn-icons-png.flaticon.com/512/2966/2966327.png',
-            sizes: '72x72',
-            type: 'image/png',
-            purpose: 'any'
-          },
-          {
-            src: 'https://cdn-icons-png.flaticon.com/512/2966/2966327.png',
-            sizes: '96x96',
-            type: 'image/png',
-            purpose: 'any'
-          },
-          {
-            src: 'https://cdn-icons-png.flaticon.com/512/2966/2966327.png',
-            sizes: '128x128',
-            type: 'image/png',
-            purpose: 'any'
-          },
-          {
-            src: 'https://cdn-icons-png.flaticon.com/512/2966/2966327.png',
+            src: '/pwa-192.png',
             sizes: '192x192',
             type: 'image/png',
             purpose: 'any'
           },
           {
-            src: 'https://cdn-icons-png.flaticon.com/512/2966/2966327.png',
+            src: '/pwa-512.png',
             sizes: '512x512',
             type: 'image/png',
             purpose: 'any'
           },
           {
-            src: 'https://cdn-icons-png.flaticon.com/512/2966/2966327.png',
+            src: '/pwa-maskable-512.png',
             sizes: '512x512',
             type: 'image/png',
             purpose: 'maskable'
