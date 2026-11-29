@@ -138,6 +138,7 @@ export default function VerifyCard({ setView = null, citizenUser = null, setCiti
   const isMobileSpaceUnlocked = Boolean(
     result && (
       isStaffLoggedIn ||
+      (citizenUser && citizenUser.cmuNumber && String(citizenUser.cmuNumber).trim().toUpperCase() === String(result.cmuNumber || '').trim().toUpperCase()) ||
       unlockedCmu === result.cmuNumber ||
       (typeof window !== 'undefined' && sessionStorage.getItem(`cmu-unlocked-${result.cmuNumber}`) === '1')
     )
@@ -1290,6 +1291,20 @@ export default function VerifyCard({ setView = null, citizenUser = null, setCiti
                   style={{ borderRadius: '12px', padding: '0.55rem 0.75rem', fontSize: '0.82rem' }}
                 >
                   <ProIcon name="key" size={14} /> Définir / changer mon mot de passe (PIN)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setResult(null);
+                    setDocResult(null);
+                    setCmuNumber('');
+                    setError('');
+                    startCameraScan();
+                  }}
+                  className="btn btn-outline-secondary btn-sm fw-bold w-100"
+                  style={{ borderRadius: '12px', padding: '0.55rem 0.75rem', fontSize: '0.82rem' }}
+                >
+                  <ProIcon name="camera" size={14} /> Scanner une autre carte QR
                 </button>
                 <button
                   type="button"

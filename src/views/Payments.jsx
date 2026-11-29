@@ -633,15 +633,15 @@ export default function Payments({
                 </div>
 
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '0.5rem' }}>
-                  <div style={{ background: '#ffffff', border: '1px solid #d1fae5', borderRadius: '10px', padding: '0.45rem 0.65rem' }}>
-                    <div style={{ fontSize: '0.68rem', fontWeight: 700, color: '#64748b', textTransform: 'none' }}>Code bénéficiaire</div>
-                    <div style={{ fontSize: '0.82rem', fontWeight: 800, color: '#0f172a', fontFamily: 'monospace', wordBreak: 'break-all' }}>
+                  <div style={{ background: 'var(--bg-card-subtle, #f8fafc)', border: '1px solid var(--border-color, #d1fae5)', borderRadius: '10px', padding: '0.5rem 0.7rem' }}>
+                    <div style={{ fontSize: '0.68rem', fontWeight: 700, color: 'var(--text-sub, #64748b)', textTransform: 'none' }}>Code bénéficiaire</div>
+                    <div style={{ fontSize: '0.84rem', fontWeight: 800, color: 'var(--text-main, #0f172a)', fontFamily: 'monospace', wordBreak: 'break-all' }}>
                       {activeMember?.cmuNumber || '—'}
                     </div>
                   </div>
-                  <div style={{ background: '#ffffff', border: '1px solid #d1fae5', borderRadius: '10px', padding: '0.45rem 0.65rem' }}>
-                    <div style={{ fontSize: '0.68rem', fontWeight: 700, color: '#64748b', textTransform: 'none' }}>Téléphone</div>
-                    <div style={{ fontSize: '0.84rem', fontWeight: 800, color: '#0f172a' }}>
+                  <div style={{ background: 'var(--bg-card-subtle, #f8fafc)', border: '1px solid var(--border-color, #d1fae5)', borderRadius: '10px', padding: '0.5rem 0.7rem' }}>
+                    <div style={{ fontSize: '0.68rem', fontWeight: 700, color: 'var(--text-sub, #64748b)', textTransform: 'none' }}>Téléphone</div>
+                    <div style={{ fontSize: '0.84rem', fontWeight: 800, color: 'var(--text-main, #0f172a)' }}>
                       <ProIcon name="phone" /> {activeMember?.phone || 'Non renseigné'}
                     </div>
                   </div>
