@@ -757,6 +757,8 @@ export default function VerifyCard({ setView = null, citizenUser = null, setCiti
       return;
     }
 
+    // Synchroniser immédiatement le champ de saisie avec le code réellement scanné / nettoyé
+    setCmuNumber(target);
     setLoading(true);
     setError('');
     setDocResult(null);
@@ -1408,32 +1410,35 @@ export default function VerifyCard({ setView = null, citizenUser = null, setCiti
   }
 
   return (
-    <div className="verify-view fade-in-up container py-3 py-md-5" style={{ maxWidth: '1080px', margin: '0 auto', background: 'var(--bg-main, #f8fafc)', color: 'var(--text-main, #0f172a)', minHeight: '100vh', paddingBottom: '105px' }}>
+    <div className="verify-view fade-in-up container py-3 py-md-4" style={{ maxWidth: '1080px', margin: '0 auto', background: 'var(--bg-main, #f8fafc)', color: 'var(--text-main, #0f172a)', minHeight: '100vh', paddingBottom: '155px' }}>
       
       {/* Banner signature moderne */}
-      <section className="banner-mini text-white mb-5 rounded-4 overflow-hidden position-relative text-center" style={{
-        background: 'linear-gradient(135deg, rgba(5, 150, 105, 0.5) 0%, rgba(16, 185, 129, 0.25) 100%), url("/csu_verify_hero.png") center/cover no-repeat',
-        padding: '3rem 2rem',
-        borderRadius: '26px',
-        boxShadow: '0 16px 45px rgba(0, 0, 0, 0.22)',
-        border: '1px solid rgba(255, 255, 255, 0.3)'
+      <section className="banner-mini text-white mb-4 rounded-4 overflow-hidden position-relative text-center" style={{
+        background: 'linear-gradient(135deg, rgba(5, 150, 105, 0.72) 0%, rgba(16, 185, 129, 0.55) 100%), url("/csu_verify_hero.png") center/cover no-repeat',
+        padding: '2.1rem 1.35rem',
+        borderRadius: '22px',
+        boxShadow: '0 14px 36px rgba(0, 0, 0, 0.2)',
+        border: '1px solid rgba(255, 255, 255, 0.28)'
       }}>
-        <div className="d-flex flex-column align-items-center justify-content-center text-center mx-auto" style={{ zIndex: 2, maxWidth: '800px' }}>
-          <span className="badge px-3.5 py-2 mb-3 fw-semibold d-inline-block shadow-sm" style={{
-            background: 'rgba(255, 255, 255, 0.25)',
+        <div className="d-flex flex-column align-items-center justify-content-center text-center mx-auto" style={{ zIndex: 2, maxWidth: '760px' }}>
+          <span className="badge mb-3 fw-semibold d-inline-flex align-items-center gap-2 shadow-sm" style={{
+            background: 'rgba(15, 23, 42, 0.35)',
             color: '#ffffff',
-            backdropFilter: 'blur(6px)',
-            borderRadius: '22px',
-            fontSize: '0.82rem',
-            border: '1px solid rgba(255, 255, 255, 0.35)'
+            backdropFilter: 'blur(8px)',
+            borderRadius: '999px',
+            padding: '0.4rem 1rem',
+            fontSize: '0.78rem',
+            border: '1px solid rgba(255, 255, 255, 0.32)',
+            whiteSpace: 'normal',
+            lineHeight: 1.3
           }}>
-            <ProIcon name="search" /> UNAMUSC — Contrôle de validité & hub médical
+            <ProIcon name="search" size={14} /> UNAMUSC · Contrôle de validité &amp; hub médical
           </span>
-          <h1 style={{ color: '#fff', fontSize: '1.85rem', fontWeight: '850', marginBottom: '0.6rem', textShadow: '0 2px 4px rgba(0,0,0,0.3)' }}>
+          <h1 style={{ color: '#fff', fontSize: 'clamp(1.4rem, 4vw, 1.9rem)', fontWeight: '850', marginBottom: '0.5rem', textShadow: '0 2px 6px rgba(0,0,0,0.3)' }}>
             Vérification de la carte CSU
           </h1>
-          <p style={{ color: '#f8fafc', fontSize: '0.95rem', fontWeight: '500', maxWidth: '680px', margin: '0 auto', opacity: 0.95, lineHeight: '1.6' }}>
-            Contrôlez instantanément la validité et les droits de tiers-payant d'un assuré de la couverture santé universelle.
+          <p style={{ color: '#f8fafc', fontSize: 'clamp(0.86rem, 2.6vw, 0.96rem)', fontWeight: '500', maxWidth: '640px', margin: '0 auto', opacity: 0.95, lineHeight: '1.5' }}>
+            Contrôlez instantanément la validité et les droits de tiers-payant d&apos;un assuré de la couverture santé universelle.
           </p>
         </div>
       </section>

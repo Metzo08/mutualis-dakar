@@ -401,7 +401,6 @@ app.post('/api/auth/citizen/login', validate(citizenLoginSchema), async (req, re
        WHERE REGEXP_REPLACE(COALESCE(phone, ''), '[^0-9]', '', 'g') = $1
           OR REGEXP_REPLACE(COALESCE(phone, ''), '[^0-9]', '', 'g') = $2
           OR UPPER(TRIM(COALESCE(cmu_number, ''))) = $3
-          OR UPPER(TRIM(COALESCE(numero_adherent, ''))) = $3
        LIMIT 1`,
       [digitsOnly || '__none__', localDigits || '__none__', upperCode]
     );

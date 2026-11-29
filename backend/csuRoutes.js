@@ -286,23 +286,30 @@ router.get('/api/cmu-card/:cmuNumber', async (req, res) => {
     let orderRows = [];
 
     try {
-      const bRes = await query(
+      let bRes = await query(
         `SELECT *
          FROM beneficiaries
          WHERE UPPER(TRIM(cmu_number)) = $1
-            OR UPPER(TRIM(COALESCE(numero_adherent, ''))) = $1
-            OR UPPER(TRIM(COALESCE(source_code, ''))) = $1
             OR REGEXP_REPLACE(UPPER(COALESCE(cmu_number, '')), '[^A-Z0-9]', '', 'g') = $2
             OR REGEXP_REPLACE(UPPER(COALESCE(cmu_number, '')), '[^A-Z0-9]', '', 'g') = $3
             OR UPPER(TRIM(cmu_number)) = $4
-            OR UPPER(TRIM(cmu_number)) IN (
-              SELECT UPPER(TRIM(canonical_code))
-                FROM beneficiary_code_aliases
-               WHERE UPPER(TRIM(alias_code)) = $1
-            )
          LIMIT 1`,
         [upperCode, normCode, normBase, `${baseCode}.0`]
       );
+      if (bRes.rows.length === 0) {
+        // Recherche optionnelle par table d'alias (si migrée)
+        try {
+          bRes = await query(
+            `SELECT b.*
+             FROM beneficiaries b
+             JOIN beneficiary_code_aliases a
+               ON UPPER(TRIM(b.cmu_number)) = UPPER(TRIM(a.canonical_code))
+             WHERE UPPER(TRIM(a.alias_code)) = $1
+             LIMIT 1`,
+            [upperCode]
+          );
+        } catch { /* table beneficiary_code_aliases absente : ignorer */ }
+      }
       if (bRes.rows.length > 0) {
         b = bRes.rows[0];
         const [fRes, cRes, gRes, oRes] = await Promise.all([
@@ -453,8 +460,6 @@ router.post('/api/cmu-card/:cmuNumber/unlock', async (req, res) => {
         `SELECT *
          FROM beneficiaries
          WHERE UPPER(TRIM(cmu_number)) = $1
-            OR UPPER(TRIM(COALESCE(numero_adherent, ''))) = $1
-            OR UPPER(TRIM(COALESCE(source_code, ''))) = $1
             OR REGEXP_REPLACE(UPPER(COALESCE(cmu_number, '')), '[^A-Z0-9]', '', 'g') = $2
             OR REGEXP_REPLACE(UPPER(COALESCE(cmu_number, '')), '[^A-Z0-9]', '', 'g') = $3
             OR UPPER(TRIM(cmu_number)) = $4
@@ -583,8 +588,6 @@ router.post('/api/cmu-card/:cmuNumber/set-pin', async (req, res) => {
       `SELECT *
        FROM beneficiaries
        WHERE UPPER(TRIM(cmu_number)) = $1
-          OR UPPER(TRIM(COALESCE(numero_adherent, ''))) = $1
-          OR UPPER(TRIM(COALESCE(source_code, ''))) = $1
           OR REGEXP_REPLACE(UPPER(COALESCE(cmu_number, '')), '[^A-Z0-9]', '', 'g') = $2
           OR REGEXP_REPLACE(UPPER(COALESCE(cmu_number, '')), '[^A-Z0-9]', '', 'g') = $3
           OR UPPER(TRIM(cmu_number)) = $4
