@@ -1,9 +1,22 @@
 import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { createPortal } from 'react-dom';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import ProIcon from '../components/ProIcon';
 
-export default function InfosCSU({ lang }) {
+export default function InfosCSU({ lang, portalMode, agentUser }) {
+  const queryClient = useQueryClient();
   const [activePolicy, setActivePolicy] = useState(0);
+  const [showAdminModal, setShowAdminModal] = useState(false);
+  const [savingContent, setSavingContent] = useState(false);
+  const [saveMessage, setSaveMessage] = useState('');
+  const [draftPolicies, setDraftPolicies] = useState([]);
+  const [draftTimeline, setDraftTimeline] = useState([]);
+
+  const isSuperAdmin =
+    portalMode === 'agent' &&
+    Boolean(agentUser) &&
+    (String(agentUser.role || '').toLowerCase().includes('super') ||
+      String(agentUser.role || '').toLowerCase() === 'admin');
 
   const dict = {
     fr: {
@@ -107,11 +120,11 @@ export default function InfosCSU({ lang }) {
       description_wo: 'Dindi fay bi ci séance dialyse yi ci hôpitaux publics yi.'
     },
     {
-      year: '2026',
-      title_fr: 'Lancement de SenMutuelles',
-      title_wo: 'Plateforme SenMutuelles',
-      description_fr: 'Digitalisation complète de l\'enrôlement, paiement mobile des cotisations (Wave/OM) et déploiement de la carte de santé QR à Dakar.',
-      description_wo: 'Digitalisé mbindu, fay mobile ak carte QR santé ci région Dakar.'
+      year: '29 Nov. 2026',
+      title_fr: 'Lancement officiel de SenMutuelles',
+      title_wo: 'Ubbi bu mag bu SenMutuelles',
+      description_fr: 'Lancement officiel de la plateforme nationale SenMutuelles le 29 novembre 2026 : digitalisation complète de l\'enrôlement, paiement mobile des cotisations (Wave/Orange Money) et déploiement de la carte de santé QR à travers le Sénégal.',
+      description_wo: 'Ubbi bu mag bu SenMutuelles ci 29 novembre 2026 : digitalisé mbindu, fay mobile (Wave/OM) ak carte QR santé ci réew mi yëpp.'
     }
   ];
 
@@ -151,12 +164,77 @@ export default function InfosCSU({ lang }) {
     impact: p.impact
   }));
 
-  const timelineEventsSource = infosCsuData?.timelineEvents || defaultTimelineEvents;
+  const timelineEventsSource = (infosCsuData?.timelineEvents || defaultTimelineEvents).map((ev) => {
+    const tFr = String(ev.title_fr || '');
+    if (tFr.toLowerCase().includes('mutualis')) {
+      return {
+        ...ev,
+        year: '29 Nov. 2026',
+        title_fr: 'Lancement officiel de SenMutuelles',
+        title_wo: 'Ubbi bu mag bu SenMutuelles',
+        description_fr: 'Lancement officiel de la plateforme nationale SenMutuelles le 29 novembre 2026 : digitalisation complète de l\'enrôlement, paiement mobile des cotisations (Wave/Orange Money) et déploiement de la carte de santé QR à travers le Sénégal.',
+        description_wo: 'Ubbi bu mag bu SenMutuelles ci 29 novembre 2026 : digitalisé mbindu, fay mobile (Wave/OM) ak carte QR santé ci réew mi yëpp.'
+      };
+    }
+    return ev;
+  });
+
   const timelineEvents = timelineEventsSource.map(e => ({
     year: e.year,
     title: lang === 'fr' ? e.title_fr : e.title_wo,
     desc: lang === 'fr' ? e.description_fr : e.description_wo
   }));
+
+  const openAdminEditor = () => {
+    setDraftPolicies(
+      policiesSource.map((p) => ({
+        title_fr: p.title_fr || '',
+        title_wo: p.title_wo || p.title_fr || '',
+        icon: typeof p.icon === 'string' ? p.icon : '🏥',
+        description_fr: p.description_fr || '',
+        description_wo: p.description_wo || p.description_fr || '',
+        impact: p.impact || ''
+      }))
+    );
+    setDraftTimeline(
+      timelineEventsSource.map((e) => ({
+        year: e.year || '',
+        title_fr: e.title_fr || '',
+        title_wo: e.title_wo || e.title_fr || '',
+        description_fr: e.description_fr || '',
+        description_wo: e.description_wo || e.description_fr || ''
+      }))
+    );
+    setSaveMessage('');
+    setShowAdminModal(true);
+  };
+
+  const handleSaveInfosCsu = async (e) => {
+    e.preventDefault();
+    setSavingContent(true);
+    setSaveMessage('');
+    try {
+      const res = await fetch(`${window.API_BASE_URL}/api/dynamic-content/infos_csu`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${localStorage.getItem('cmu-token') || ''}`
+        },
+        body: JSON.stringify({
+          policies: draftPolicies,
+          timelineEvents: draftTimeline
+        })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Erreur enregistrement');
+      await queryClient.invalidateQueries(['infosCsuContent']);
+      setShowAdminModal(false);
+    } catch (err) {
+      setSaveMessage(err.message || 'Impossible d\'enregistrer les modifications.');
+    } finally {
+      setSavingContent(false);
+    }
+  };
 
   return (
     <div className="infos-view fade-in-up" style={{ padding: '1rem 0' }}>
@@ -178,6 +256,29 @@ export default function InfosCSU({ lang }) {
           <p style={{ color: '#f8fafc', fontSize: '1rem', fontWeight: '500', maxWidth: '700px', margin: '0 auto', textShadow: '0 1px 2px rgba(0,0,0,0.3)' }}>
             {t.subtitle}
           </p>
+          {isSuperAdmin && (
+            <button
+              type="button"
+              onClick={openAdminEditor}
+              style={{
+                marginTop: '1.35rem',
+                background: '#059669',
+                color: '#ffffff',
+                border: '2px solid #ffffff',
+                borderRadius: '14px',
+                padding: '0.7rem 1.5rem',
+                fontWeight: '800',
+                fontSize: '0.92rem',
+                cursor: 'pointer',
+                boxShadow: '0 8px 24px rgba(0,0,0,0.28)',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.5rem'
+              }}
+            >
+              <ProIcon name="pen-tool" size={16} /> Modifier les politiques & l&apos;historique (Super Admin)
+            </button>
+          )}
         </div>
       </section>
 
@@ -359,6 +460,187 @@ export default function InfosCSU({ lang }) {
           </div>
         </div>
       </section>
+
+      {/* Modale Super Admin : Édition dynamique des politiques et de l'historique CSU */}
+      {showAdminModal && isSuperAdmin && createPortal(
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(15, 23, 42, 0.86)',
+            backdropFilter: 'blur(10px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 999999,
+            padding: '1.25rem',
+            overflowY: 'auto'
+          }}
+          onClick={() => setShowAdminModal(false)}
+        >
+          <div
+            className="card text-left"
+            style={{
+              maxWidth: '820px',
+              width: '100%',
+              maxHeight: '90vh',
+              overflowY: 'auto',
+              padding: '2rem',
+              borderRadius: '22px',
+              background: 'var(--bg-card)',
+              border: '1px solid var(--border-color)',
+              position: 'relative',
+              margin: 'auto'
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={() => setShowAdminModal(false)}
+              style={{ position: 'absolute', top: '16px', right: '16px', width: '36px', height: '36px', borderRadius: '50%', border: '1px solid var(--border-color)', background: 'var(--bg-card-subtle)', color: 'var(--text-main)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+            >
+              <ProIcon name="x" size={16} />
+            </button>
+            <h3 style={{ margin: '0 0 1.25rem 0', fontSize: '1.35rem', fontWeight: 800, color: 'var(--primary)' }}>
+              Gestion dynamique : Couverture maladie universelle
+            </h3>
+
+            <form onSubmit={handleSaveInfosCsu} style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
+              <div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
+                  <h4 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800 }}>Historique & Jalons (Timeline)</h4>
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    onClick={() => setDraftTimeline([...draftTimeline, { year: '2026', title_fr: '', title_wo: '', description_fr: '', description_wo: '' }])}
+                  >
+                    + Ajouter un jalon
+                  </button>
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+                  {draftTimeline.map((ev, idx) => (
+                    <div key={idx} style={{ padding: '1rem', borderRadius: '12px', background: 'var(--bg-card-subtle)', border: '1px solid var(--border-color)', display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+                      <div style={{ display: 'grid', gridTemplateColumns: '140px 1fr auto', gap: '0.6rem', alignItems: 'center' }}>
+                        <input
+                          type="text"
+                          className="form-control"
+                          placeholder="Date / Année"
+                          value={ev.year}
+                          onChange={(e) => {
+                            const next = [...draftTimeline];
+                            next[idx] = { ...next[idx], year: e.target.value };
+                            setDraftTimeline(next);
+                          }}
+                        />
+                        <input
+                          type="text"
+                          className="form-control"
+                          placeholder="Titre de l'événement"
+                          value={ev.title_fr}
+                          onChange={(e) => {
+                            const next = [...draftTimeline];
+                            next[idx] = { ...next[idx], title_fr: e.target.value, title_wo: e.target.value };
+                            setDraftTimeline(next);
+                          }}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setDraftTimeline(draftTimeline.filter((_, i) => i !== idx))}
+                          style={{ background: 'rgba(239,68,68,0.1)', color: '#dc2626', border: '1px solid rgba(239,68,68,0.3)', borderRadius: '8px', padding: '0.45rem 0.65rem', cursor: 'pointer', fontWeight: 700 }}
+                        >
+                          Suppr.
+                        </button>
+                      </div>
+                      <textarea
+                        className="form-control"
+                        rows={2}
+                        placeholder="Description"
+                        value={ev.description_fr}
+                        onChange={(e) => {
+                          const next = [...draftTimeline];
+                          next[idx] = { ...next[idx], description_fr: e.target.value, description_wo: e.target.value };
+                          setDraftTimeline(next);
+                        }}
+                      />
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
+                  <h4 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800 }}>Politiques nationales de gratuité</h4>
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    onClick={() => setDraftPolicies([...draftPolicies, { title_fr: '', title_wo: '', icon: '🏥', description_fr: '', description_wo: '', impact: '' }])}
+                  >
+                    + Ajouter une politique
+                  </button>
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+                  {draftPolicies.map((pol, idx) => (
+                    <div key={idx} style={{ padding: '1rem', borderRadius: '12px', background: 'var(--bg-card-subtle)', border: '1px solid var(--border-color)', display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr auto', gap: '0.6rem', alignItems: 'center' }}>
+                        <input
+                          type="text"
+                          className="form-control"
+                          placeholder="Titre de la politique"
+                          value={pol.title_fr}
+                          onChange={(e) => {
+                            const next = [...draftPolicies];
+                            next[idx] = { ...next[idx], title_fr: e.target.value, title_wo: e.target.value };
+                            setDraftPolicies(next);
+                          }}
+                        />
+                        <input
+                          type="text"
+                          className="form-control"
+                          placeholder="Impact chiffré"
+                          value={pol.impact}
+                          onChange={(e) => {
+                            const next = [...draftPolicies];
+                            next[idx] = { ...next[idx], impact: e.target.value };
+                            setDraftPolicies(next);
+                          }}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setDraftPolicies(draftPolicies.filter((_, i) => i !== idx))}
+                          style={{ background: 'rgba(239,68,68,0.1)', color: '#dc2626', border: '1px solid rgba(239,68,68,0.3)', borderRadius: '8px', padding: '0.45rem 0.65rem', cursor: 'pointer', fontWeight: 700 }}
+                        >
+                          Suppr.
+                        </button>
+                      </div>
+                      <textarea
+                        className="form-control"
+                        rows={2}
+                        placeholder="Description détaillée"
+                        value={pol.description_fr}
+                        onChange={(e) => {
+                          const next = [...draftPolicies];
+                          next[idx] = { ...next[idx], description_fr: e.target.value, description_wo: e.target.value };
+                          setDraftPolicies(next);
+                        }}
+                      />
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {saveMessage && <div style={{ color: '#dc2626', fontWeight: 700, fontSize: '0.88rem' }}>{saveMessage}</div>}
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem' }}>
+                <button type="button" className="btn btn-outline" onClick={() => setShowAdminModal(false)}>Annuler</button>
+                <button type="submit" className="btn btn-primary" disabled={savingContent}>
+                  {savingContent ? 'Enregistrement...' : 'Enregistrer et publier'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>,
+        document.body
+      )}
     </div>
   );
 }

@@ -528,50 +528,10 @@ export default function Home({ lang, setView, setViewTab, portalMode, citizenUse
       })
       .catch((err) => {
         setLoginLoading(false);
-        // Fallback local matching for demo stability
-        const cleaned = loginPhone.replace(/\s+/g, '');
-        if (cleaned === '771234567' && loginPin === '1234') {
-          setCitizenUser({
-            id: 1,
-            firstName: 'Modou',
-            lastName: 'Diop',
-            birthDate: '1990-05-12',
-            phone: '771234567',
-            email: 'modou.diop@example.com',
-            address: 'Médina rue 22, Dakar',
-            mutuelleName: 'Mutuelle de la Médina',
-            packageType: 'individuel',
-            paymentMethod: 'wave',
-            cmuNumber: 'SN-DK-MED-8472',
-            status: 'active',
-            familyMembers: []
-          });
-        } else if (cleaned === '779876543' && loginPin === '1234') {
-          setCitizenUser({
-            id: 2,
-            firstName: 'Awa',
-            lastName: 'Ndiaye',
-            birthDate: '1985-08-22',
-            phone: '779876543',
-            email: 'awa.ndiaye@example.com',
-            address: 'Pikine Ouest tally boubess, Dakar',
-            mutuelleName: 'Mutuelle de Pikine Ouest',
-            packageType: 'familial',
-            paymentMethod: 'om',
-            cmuNumber: 'SN-DK-PIK-9021',
-            status: 'active',
-            familyMembers: [
-              { id: 1, name: 'Moustapha Ndiaye', relation: 'conjoint', age: 42 },
-              { id: 2, name: 'Khadija Ndiaye', relation: 'enfant', age: 12 },
-              { id: 3, name: 'Abdoulaye Ndiaye', relation: 'enfant', age: 8 }
-            ]
-          });
-        } else {
-          setLoginError(lang === 'fr' 
-            ? err.message || "Aucun assuré trouvé ou code PIN incorrect." 
-            : err.message || "Guissunuko assuré walla PIN code bi baaxul."
-          );
-        }
+        setLoginError(lang === 'fr'
+          ? err.message || "Aucun assuré trouvé ou code d'accès incorrect."
+          : err.message || "Guissunuko assuré walla code bi baaxul."
+        );
       });
   };
 
@@ -1034,26 +994,25 @@ export default function Home({ lang, setView, setViewTab, portalMode, citizenUse
                   </div>
                 )}
 
-                <form onSubmit={handleCitizenLogin} style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+                <form onSubmit={handleCitizenLogin} style={{ display: 'flex', flexDirection: 'column', gap: '1.1rem' }}>
                   <div className="form-group" style={{ margin: '0' }}>
-                    <label className="form-label">{t.phoneLabel}</label>
+                    <label className="form-label">{lang === 'fr' ? 'Téléphone ou N° carte CSU' : 'Téléphone walla N° carte CSU'}</label>
                     <input 
-                      type="tel" 
+                      type="text" 
                       className="form-control" 
-                      placeholder="e.g. 771234567" 
+                      placeholder="Ex: 77 123 45 67 ou DKR_2600027.0" 
                       value={loginPhone}
                       onChange={(e) => setLoginPhone(e.target.value)}
                       required
                     />
                   </div>
                   <div className="form-group" style={{ margin: '0' }}>
-                    <label className="form-label">{t.pinLabel}</label>
+                    <label className="form-label">{lang === 'fr' ? 'Code PIN / Mot de passe' : 'Code PIN / Mot de passe'}</label>
                     <input 
                       type="password" 
-                      maxLength={4}
-                      pattern="\d{4}"
+                      maxLength={64}
                       className="form-control" 
-                      placeholder="e.g. 1234" 
+                      placeholder={lang === 'fr' ? 'Votre code PIN ou mot de passe' : 'Sa code PIN walla mot de passe'} 
                       value={loginPin}
                       onChange={(e) => setLoginPin(e.target.value)}
                       required
@@ -1064,53 +1023,83 @@ export default function Home({ lang, setView, setViewTab, portalMode, citizenUse
                   </button>
                 </form>
 
-                <div style={{ marginTop: '1.5rem', padding: '0.75rem', background: 'var(--bg-card-subtle)', borderRadius: '8px', fontSize: '0.75rem', color: 'var(--text-sub)', border: '1px dashed var(--border-color)' }}>
-                  <ProIcon name="lightbulb" /> {t.loginDemoHint}
+                <div style={{ marginTop: '1.25rem', padding: '0.85rem', background: 'var(--bg-card-subtle)', borderRadius: '10px', fontSize: '0.78rem', color: 'var(--text-sub)', border: '1px dashed var(--border-color)', display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+                  <div>
+                    <ProIcon name="lightbulb" /> {lang === 'fr'
+                      ? 'Premier accès ? Utilisez les 4 derniers chiffres de votre téléphone, ou scannez votre carte QR pour définir votre propre mot de passe.'
+                      : 'Ndiorte ? Jëfandikool 4 chiffres yu mujj ci sa téléphone, walla scannél sa carte QR ngir def sa mot de passe.'}
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    style={{ width: '100%', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '0.45rem', fontWeight: 700 }}
+                    onClick={() => setView('verify')}
+                  >
+                    <ProIcon name="camera" size={15} /> {lang === 'fr' ? 'Scanner ma carte QR' : 'Scanner sama carte QR'}
+                  </button>
                 </div>
               </div>
 
               {/* Informative card */}
-              <div className="card text-left" style={{ padding: '2.5rem', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
+              <div className="card text-left" style={{ padding: '2rem', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', overflow: 'hidden', minWidth: 0 }}>
                 <div>
-                  <h2 style={{ fontSize: '1.5rem', color: 'var(--secondary)', marginBottom: '1rem' }}>
-                    <ProIcon name="megaphone" /> Des questions sur la CMU ?
+                  <h2 style={{ fontSize: '1.45rem', color: 'var(--secondary)', marginBottom: '1rem', lineHeight: 1.25 }}>
+                    <ProIcon name="megaphone" /> {lang === 'fr' ? 'Des questions sur la CMU ?' : 'Am nga laaj ci CMU ?'}
                   </h2>
-                  <p style={{ color: 'var(--text-sub)', lineHeight: '1.6', marginBottom: '1rem' }}>
-                    La couverture maladie universelle vous permet de bénéficier d'une prise en charge des frais de consultations, de médicaments et d'hospitalisations.
+                  <p style={{ color: 'var(--text-sub)', lineHeight: '1.6', marginBottom: '1rem', fontSize: '0.92rem' }}>
+                    {lang === 'fr'
+                      ? "La couverture maladie universelle vous permet de bénéficier d'une prise en charge des frais de consultations, de médicaments et d'hospitalisations."
+                      : 'Couverture maladie universelle bi day dimbali ci fay consultation, garab ak hospitalisation.'}
                   </p>
-                  <p style={{ color: 'var(--text-sub)', lineHeight: '1.6' }}>
-                    Utilisez Le **chatbot IA** en bas à droite pour poser vos questions en Français ou en **Wolof**. Notre assistant répond instantanément à toutes vos interrogations.
+                  <p style={{ color: 'var(--text-sub)', lineHeight: '1.6', fontSize: '0.92rem', margin: 0 }}>
+                    {lang === 'fr' ? (
+                      <>Utilisez le <strong>chatbot IA</strong> en bas à droite pour poser vos questions en <strong>français</strong> ou en <strong>wolof</strong>. Notre assistant répond instantanément à toutes vos interrogations.</>
+                    ) : (
+                      <>Jëfandikool <strong>chatbot IA</strong> bi ci suuf ngir laaj ci <strong>français</strong> walla ci <strong>wolof</strong>. Dina la tontu ci saa si.</>
+                    )}
                   </p>
                 </div>
                 
-                <div style={{ display: 'flex', gap: '1rem', marginTop: '2rem' }}>
-                  <button className="btn btn-outline btn-sm" onClick={() => setView('map')}><ProIcon name="hospital" /> Carte structures</button>
-                  <button className="btn btn-outline btn-sm" onClick={() => setView('directory')}><ProIcon name="folder" /> Annuaire mutuelles</button>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: '0.65rem', marginTop: '1.75rem', width: '100%' }}>
+                  <button
+                    className="btn btn-outline btn-sm"
+                    style={{ width: '100%', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '0.4rem', padding: '0.65rem 0.75rem', fontSize: '0.82rem', whiteSpace: 'normal', textAlign: 'center', lineHeight: 1.25 }}
+                    onClick={() => setView('map')}
+                  >
+                    <ProIcon name="hospital" size={15} /> {lang === 'fr' ? 'Carte structures' : 'Carte fajukaay'}
+                  </button>
+                  <button
+                    className="btn btn-outline btn-sm"
+                    style={{ width: '100%', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '0.4rem', padding: '0.65rem 0.75rem', fontSize: '0.82rem', whiteSpace: 'normal', textAlign: 'center', lineHeight: 1.25 }}
+                    onClick={() => setView('directory')}
+                  >
+                    <ProIcon name="folder" size={15} /> {lang === 'fr' ? 'Annuaire mutuelles' : 'Annuaire mutuelle'}
+                  </button>
                 </div>
               </div>
 
               {/* Donation Card */}
-              <div className="card text-left" style={{ padding: '2.5rem', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', borderLeft: '5px solid var(--secondary)' }}>
+              <div className="card text-left" style={{ padding: '2rem', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', borderLeft: '5px solid var(--secondary)', overflow: 'hidden', minWidth: 0 }}>
                 <div>
                   <span className="badge badge-warning" style={{ marginBottom: '1rem', backgroundColor: 'rgba(217, 119, 6, 0.12)', color: 'var(--secondary)' }}>
                     <ProIcon name="heart" color="#dc2626" /> {lang === 'fr' ? 'Solidarité nationale' : 'Mayé & dimbelé'}
                   </span>
-                  <h2 style={{ fontSize: '1.5rem', color: 'var(--text-main)', marginBottom: '1rem' }}>
-                    {lang === 'fr' ? (activeCampaign?.title_fr || '') : (activeCampaign?.title_wo || '')}
+                  <h2 style={{ fontSize: '1.45rem', color: 'var(--text-main)', marginBottom: '1rem', lineHeight: 1.25 }}>
+                    {lang === 'fr' ? (activeCampaign?.title_fr || 'Soutenir la solidarité régionale') : (activeCampaign?.title_wo || 'Dimbalél wa Dakar yi')}
                   </h2>
-                  <p style={{ color: 'var(--text-sub)', lineHeight: '1.6', marginBottom: '1.5rem' }}>
+                  <p style={{ color: 'var(--text-sub)', lineHeight: '1.6', marginBottom: '1.5rem', fontSize: '0.92rem' }}>
                     {lang === 'fr' ? (activeCampaign?.description_fr || '') : (activeCampaign?.description_wo || '')}
                   </p>
                   {/* Goal Progress bar */}
                   <div style={{ marginBottom: '1.5rem' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.8rem', fontWeight: 'bold', marginBottom: '0.4rem' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', flexWrap: 'wrap', gap: '0.35rem', fontSize: '0.8rem', fontWeight: 'bold', marginBottom: '0.5rem' }}>
                       <span>{lang === 'fr' ? 'Fonds de solidarité régionale' : 'Fonds de solidarité'}</span>
-                      <span>
-                        {Math.min(100, Math.round(((activeCampaign?.collected_amount || 0) / (activeCampaign?.target_amount || 1)) * 100))}% ({(activeCampaign?.collected_amount || 0).toLocaleString('fr-FR')} / {(activeCampaign?.target_amount || 1).toLocaleString('fr-FR')} FCFA)
+                      <span style={{ color: 'var(--secondary)' }}>
+                        {Math.min(100, Math.round(((activeCampaign?.collected_amount || 0) / (activeCampaign?.target_amount || 1)) * 100))}% · {(activeCampaign?.collected_amount || 0).toLocaleString('fr-FR')} / {(activeCampaign?.target_amount || 1).toLocaleString('fr-FR')} FCFA
                       </span>
                     </div>
                     <div style={{ height: '8px', backgroundColor: 'var(--border-color)', borderRadius: '4px', overflow: 'hidden' }}>
-                      <div style={{ width: `${Math.min(100, ((activeCampaign?.collected_amount || 0) / (activeCampaign?.target_amount || 1)) * 100)}%`, height: '100%', backgroundColor: 'var(--secondary)' }}></div>
+                      <div style={{ width: `${Math.min(100, ((activeCampaign?.collected_amount || 0) / (activeCampaign?.target_amount || 1)) * 100)}%`, height: '100%', backgroundColor: 'var(--secondary)', transition: 'width 0.4s ease' }}></div>
                     </div>
                   </div>
                 </div>

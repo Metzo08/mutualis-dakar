@@ -123,6 +123,15 @@ export default function VerifyCard({ setView = null, citizenUser = null, setCiti
   const [unlocking, setUnlocking] = useState(false);
   const [unlockedCmu, setUnlockedCmu] = useState('');
 
+  // Modale pour définir / modifier le mot de passe (code PIN) personnel depuis la carte QR scannée
+  const [showSetPinModal, setShowSetPinModal] = useState(false);
+  const [pinCurrentCode, setPinCurrentCode] = useState('');
+  const [pinNewPassword, setPinNewPassword] = useState('');
+  const [pinConfirmPassword, setPinConfirmPassword] = useState('');
+  const [pinSaving, setPinSaving] = useState(false);
+  const [pinError, setPinError] = useState('');
+  const [pinSuccess, setPinSuccess] = useState('');
+
   const isStaffLoggedIn = typeof window !== 'undefined' && Boolean(
     localStorage.getItem('cmu-agent-user') || localStorage.getItem('cmu-partner-user')
   );
@@ -191,6 +200,80 @@ export default function VerifyCard({ setView = null, citizenUser = null, setCiti
       }
     } finally {
       setUnlocking(false);
+    }
+  };
+
+  const handleSetPersonalPin = async (e) => {
+    e.preventDefault();
+    if (!result || !result.cmuNumber) return;
+    setPinError('');
+    setPinSuccess('');
+
+    const desired = pinNewPassword.trim();
+    if (desired.length < 4) {
+      setPinError('Votre nouveau mot de passe / code PIN doit contenir au moins 4 caractères.');
+      return;
+    }
+    if (desired !== pinConfirmPassword.trim()) {
+      setPinError('Les deux mots de passe ne correspondent pas.');
+      return;
+    }
+
+    setPinSaving(true);
+    try {
+      const apiBase = (typeof window !== 'undefined' && window.API_BASE_URL) ? window.API_BASE_URL : '';
+      const token = localStorage.getItem('cmu-token') || '';
+      const res = await fetch(`${apiBase}/api/cmu-card/${encodeURIComponent(result.cmuNumber)}/set-pin`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {})
+        },
+        body: JSON.stringify({
+          currentCode: pinCurrentCode.trim(),
+          newPassword: desired
+        })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error || 'Impossible d\'enregistrer le nouveau mot de passe.');
+      }
+
+      if (data.token) {
+        try { localStorage.setItem('cmu-token', data.token); } catch {}
+      }
+      try { sessionStorage.setItem(`cmu-unlocked-${result.cmuNumber}`, '1'); } catch {}
+      setUnlockedCmu(result.cmuNumber);
+      if (typeof setCitizenUser === 'function') {
+        setCitizenUser({
+          id: result.id || result.cmuNumber,
+          cmuNumber: result.cmuNumber,
+          firstName: result.firstName || '',
+          lastName: result.lastName || '',
+          phone: result.phone || '',
+          birthDate: result.birthDate || '',
+          mutuelleName: result.mutuelleName || 'MSD Dakar',
+          packageType: result.packageType || 'individuel',
+          status: result.status || 'active',
+          photoUrl: result.photoUrl || null,
+          bloodGroup: result.bloodGroup || '',
+          familyMembers: result.familyMembers || result.dependents || [],
+          role: 'citizen'
+        });
+      }
+      setPinSuccess(data.message || 'Mot de passe enregistré avec succès !');
+      setPinCurrentCode('');
+      setPinNewPassword('');
+      setPinConfirmPassword('');
+      setActionSuccess('Votre mot de passe personnel a été enregistré. Vous pouvez désormais vous connecter à votre espace assuré.');
+      setTimeout(() => {
+        setShowSetPinModal(false);
+        setPinSuccess('');
+      }, 1400);
+    } catch (err) {
+      setPinError(err.message || 'Erreur lors de la mise à jour du mot de passe.');
+    } finally {
+      setPinSaving(false);
     }
   };
 
@@ -1177,25 +1260,129 @@ export default function VerifyCard({ setView = null, citizenUser = null, setCiti
 
             <div style={{ marginTop: '1rem', paddingTop: '0.85rem', borderTop: '1px solid var(--border-color, #e2e8f0)', textAlign: 'center', fontSize: '0.76rem', color: 'var(--text-sub, #64748b)', lineHeight: 1.5 }}>
               <div><ProIcon name="lightbulb" /> Code remis par votre agent MSD (ou 4 derniers chiffres de votre téléphone si premier accès).</div>
-              <button
-                type="button"
-                onClick={() => { if (setView) setView('login'); else window.location.hash = '#/login'; }}
-                style={{
-                  marginTop: '0.6rem',
-                  background: 'transparent',
-                  border: 'none',
-                  color: '#0284c7',
-                  fontWeight: 700,
-                  fontSize: '0.78rem',
-                  textDecoration: 'underline',
-                  cursor: 'pointer'
-                }}
-              >
-                Agent MSD / Médecin ? Connexion professionnelle ›
-              </button>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem', marginTop: '0.7rem' }}>
+                <button
+                  type="button"
+                  onClick={() => { setPinError(''); setPinSuccess(''); setShowSetPinModal(true); }}
+                  className="btn btn-outline-success btn-sm fw-bold w-100"
+                  style={{ borderRadius: '12px', padding: '0.55rem 0.75rem', fontSize: '0.82rem' }}
+                >
+                  <ProIcon name="key" size={14} /> Définir / changer mon mot de passe (PIN)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { if (setView) setView('login'); else window.location.hash = '#/login'; }}
+                  style={{
+                    background: 'transparent',
+                    border: 'none',
+                    color: '#0284c7',
+                    fontWeight: 700,
+                    fontSize: '0.78rem',
+                    textDecoration: 'underline',
+                    cursor: 'pointer'
+                  }}
+                >
+                  Agent MSD / Médecin ? Connexion professionnelle ›
+                </button>
+              </div>
             </div>
           </div>
         </div>
+        {showSetPinModal && result && createPortal(
+          <div
+            style={{
+              position: 'fixed',
+              inset: 0,
+              background: 'rgba(15, 23, 42, 0.85)',
+              backdropFilter: 'blur(10px)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              zIndex: 999999,
+              padding: '1rem',
+              overflowY: 'auto'
+            }}
+            onClick={() => setShowSetPinModal(false)}
+          >
+            <div
+              className="card text-left"
+              style={{
+                maxWidth: '460px',
+                width: '100%',
+                padding: '1.75rem',
+                borderRadius: '22px',
+                background: 'var(--bg-card, #ffffff)',
+                border: '1px solid var(--border-color, #e2e8f0)',
+                position: 'relative',
+                margin: 'auto'
+              }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <button
+                type="button"
+                onClick={() => setShowSetPinModal(false)}
+                style={{ position: 'absolute', top: '14px', right: '14px', width: '34px', height: '34px', borderRadius: '50%', border: '1px solid var(--border-color, #e2e8f0)', background: 'var(--bg-card-subtle, #f8fafc)', color: 'var(--text-main, #0f172a)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+              >
+                <ProIcon name="x" size={15} />
+              </button>
+              <h4 style={{ margin: '0 0 0.4rem 0', fontWeight: 800, color: '#059669', fontSize: '1.2rem' }}>
+                <ProIcon name="key" size={18} /> Mon mot de passe / code PIN
+              </h4>
+              <p style={{ fontSize: '0.82rem', color: 'var(--text-sub, #475569)', marginBottom: '1.25rem', lineHeight: 1.45 }}>
+                Définissez votre propre mot de passe (ou code PIN de 4 chiffres minimum) pour ouvrir votre carte <strong>{result.cmuNumber}</strong> et votre espace assuré à tout moment.
+              </p>
+
+              <form onSubmit={handleSetPersonalPin} style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
+                <div>
+                  <label className="form-label small fw-bold mb-1">Code actuel (ou 4 derniers chiffres du téléphone)</label>
+                  <input
+                    type="password"
+                    className="form-control"
+                    placeholder="Code actuel / 4 derniers chiffres"
+                    value={pinCurrentCode}
+                    onChange={(e) => setPinCurrentCode(e.target.value)}
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="form-label small fw-bold mb-1">Nouveau mot de passe / code PIN *</label>
+                  <input
+                    type="password"
+                    className="form-control"
+                    placeholder="4 caractères minimum (ex: 4829 ou mot de passe)"
+                    value={pinNewPassword}
+                    onChange={(e) => setPinNewPassword(e.target.value)}
+                    minLength={4}
+                    maxLength={64}
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="form-label small fw-bold mb-1">Confirmer le nouveau mot de passe *</label>
+                  <input
+                    type="password"
+                    className="form-control"
+                    placeholder="Répétez votre nouveau mot de passe"
+                    value={pinConfirmPassword}
+                    onChange={(e) => setPinConfirmPassword(e.target.value)}
+                    minLength={4}
+                    maxLength={64}
+                    required
+                  />
+                </div>
+                {pinError && <div className="alert alert-danger py-2 px-3 mb-0 small fw-bold">{pinError}</div>}
+                {pinSuccess && <div className="alert alert-success py-2 px-3 mb-0 small fw-bold">{pinSuccess}</div>}
+                <div className="d-flex justify-content-end gap-2 mt-2">
+                  <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => setShowSetPinModal(false)}>Annuler</button>
+                  <button type="submit" className="btn btn-success text-white btn-sm fw-bold px-3" style={{ background: '#059669', borderColor: '#059669' }} disabled={pinSaving}>
+                    {pinSaving ? 'Enregistrement...' : 'Enregistrer mon mot de passe'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>,
+          document.body
+        )}
       </div>
     );
   }
@@ -1754,6 +1941,45 @@ export default function VerifyCard({ setView = null, citizenUser = null, setCiti
               >
                 <ProIcon name="play" /> Vidéo
               </button>
+            </div>
+          </div>
+
+          {/* Barre rapide Assuré : accès espace + définition/modification mot de passe personnel */}
+          <div
+            className="p-3 p-md-4 mb-4 rounded-4 d-flex flex-wrap align-items-center justify-content-between gap-3"
+            style={{
+              background: 'linear-gradient(135deg, rgba(5, 150, 105, 0.09) 0%, rgba(16, 185, 129, 0.04) 100%)',
+              border: '1.5px solid rgba(5, 150, 105, 0.25)',
+              borderRadius: '20px'
+            }}
+          >
+            <div style={{ minWidth: '210px', flex: 1 }}>
+              <div className="fw-bold" style={{ fontSize: '0.95rem', color: 'var(--primary, #059669)' }}>
+                <ProIcon name="shield" size={16} /> Espace personnel de {result.firstName} {result.lastName}
+              </div>
+              <div style={{ fontSize: '0.8rem', color: 'var(--text-sub, #475569)', marginTop: '2px' }}>
+                Personnalisez votre mot de passe / code PIN pour accéder à tout moment à votre espace assuré SenMutuelles.
+              </div>
+            </div>
+            <div className="d-flex flex-wrap gap-2">
+              <button
+                type="button"
+                className="btn btn-outline-success btn-sm fw-bold px-3 py-2"
+                style={{ borderRadius: '12px', display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}
+                onClick={() => { setPinError(''); setPinSuccess(''); setShowSetPinModal(true); }}
+              >
+                <ProIcon name="key" size={15} /> Définir / modifier mon mot de passe
+              </button>
+              {typeof setView === 'function' && (
+                <button
+                  type="button"
+                  className="btn btn-success text-white btn-sm fw-bold px-3 py-2"
+                  style={{ borderRadius: '12px', background: '#059669', borderColor: '#059669', display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}
+                  onClick={() => setView('home')}
+                >
+                  <ProIcon name="user" size={15} /> Mon espace assuré
+                </button>
+              )}
             </div>
           </div>
 
@@ -3647,6 +3873,105 @@ export default function VerifyCard({ setView = null, citizenUser = null, setCiti
               <button type="submit" className="btn text-white fw-bold px-4 py-2" style={{ borderRadius: '12px', background: '#db2777', borderColor: '#db2777' }}>Enregistrer la pathologie</button>
             </div>
           </form>
+        </div>,
+        document.body
+      )}
+
+      {/* Modale Définir / Modifier le mot de passe personnel depuis la carte QR déverrouillée */}
+      {showSetPinModal && result && createPortal(
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(15, 23, 42, 0.85)',
+            backdropFilter: 'blur(10px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 999999,
+            padding: '1rem',
+            overflowY: 'auto'
+          }}
+          onClick={() => setShowSetPinModal(false)}
+        >
+          <div
+            className="card text-left"
+            style={{
+              maxWidth: '460px',
+              width: '100%',
+              padding: '1.75rem',
+              borderRadius: '22px',
+              background: 'var(--bg-card, #ffffff)',
+              border: '1px solid var(--border-color, #e2e8f0)',
+              position: 'relative',
+              margin: 'auto'
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={() => setShowSetPinModal(false)}
+              style={{ position: 'absolute', top: '14px', right: '14px', width: '34px', height: '34px', borderRadius: '50%', border: '1px solid var(--border-color, #e2e8f0)', background: 'var(--bg-card-subtle, #f8fafc)', color: 'var(--text-main, #0f172a)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+            >
+              <ProIcon name="x" size={15} />
+            </button>
+            <h4 style={{ margin: '0 0 0.4rem 0', fontWeight: 800, color: '#059669', fontSize: '1.2rem' }}>
+              <ProIcon name="key" size={18} /> Mon mot de passe / code PIN
+            </h4>
+            <p style={{ fontSize: '0.82rem', color: 'var(--text-sub, #475569)', marginBottom: '1.25rem', lineHeight: 1.45 }}>
+              Personnalisez votre mot de passe (ou code PIN de 4 caractères minimum) pour accéder à tout moment à votre espace assuré <strong>{result.cmuNumber}</strong>.
+            </p>
+
+            <form onSubmit={handleSetPersonalPin} style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
+              {!isMobileSpaceUnlocked && (
+                <div>
+                  <label className="form-label small fw-bold mb-1">Code actuel (ou 4 derniers chiffres du téléphone)</label>
+                  <input
+                    type="password"
+                    className="form-control"
+                    placeholder="Code actuel / 4 derniers chiffres"
+                    value={pinCurrentCode}
+                    onChange={(e) => setPinCurrentCode(e.target.value)}
+                    required
+                  />
+                </div>
+              )}
+              <div>
+                <label className="form-label small fw-bold mb-1">Nouveau mot de passe / code PIN *</label>
+                <input
+                  type="password"
+                  className="form-control"
+                  placeholder="4 caractères minimum (ex: 4829 ou mot de passe)"
+                  value={pinNewPassword}
+                  onChange={(e) => setPinNewPassword(e.target.value)}
+                  minLength={4}
+                  maxLength={64}
+                  required
+                />
+              </div>
+              <div>
+                <label className="form-label small fw-bold mb-1">Confirmer le nouveau mot de passe *</label>
+                <input
+                  type="password"
+                  className="form-control"
+                  placeholder="Répétez votre nouveau mot de passe"
+                  value={pinConfirmPassword}
+                  onChange={(e) => setPinConfirmPassword(e.target.value)}
+                  minLength={4}
+                  maxLength={64}
+                  required
+                />
+              </div>
+              {pinError && <div className="alert alert-danger py-2 px-3 mb-0 small fw-bold">{pinError}</div>}
+              {pinSuccess && <div className="alert alert-success py-2 px-3 mb-0 small fw-bold">{pinSuccess}</div>}
+              <div className="d-flex justify-content-end gap-2 mt-2">
+                <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => setShowSetPinModal(false)}>Annuler</button>
+                <button type="submit" className="btn btn-success text-white btn-sm fw-bold px-3" style={{ background: '#059669', borderColor: '#059669' }} disabled={pinSaving}>
+                  {pinSaving ? 'Enregistrement...' : 'Enregistrer mon mot de passe'}
+                </button>
+              </div>
+            </form>
+          </div>
         </div>,
         document.body
       )}

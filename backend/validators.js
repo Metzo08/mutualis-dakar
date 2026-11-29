@@ -36,8 +36,8 @@ const pinCodeSchema = z
 // --- Schémas par endpoint ---
 
 const citizenLoginSchema = z.object({
-  phone: phoneSchema,
-  pinCode: pinCodeSchema
+  phone: z.string().trim().min(4, 'Téléphone ou numéro de carte CSU requis.').max(60),
+  pinCode: z.string().trim().min(4, 'Code PIN ou mot de passe requis (4 caractères min.).').max(64)
 });
 
 const agentLoginSchema = z.object({

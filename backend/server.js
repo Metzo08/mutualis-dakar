@@ -387,45 +387,69 @@ app.use('/api/', apiLimiter);
 app.post('/api/auth/citizen/login', validate(citizenLoginSchema), async (req, res) => {
   try {
     const { phone, pinCode } = req.body;
-    // La validation a déjà vérifié et normalisé les champs
     if (!phone || !pinCode) {
-      return res.status(400).json({ error: 'Téléphone et code PIN requis.' });
+      return res.status(400).json({ error: 'Téléphone (ou N° carte CSU) et code PIN requis.' });
     }
 
-    const cleanedPhone = phone; // déjà normalisé par le schéma zod
-    const userRes = await query('SELECT * FROM beneficiaries WHERE phone = $1 LIMIT 1', [cleanedPhone]);
+    const rawIdentifier = String(phone).trim();
+    const digitsOnly = rawIdentifier.replace(/[^0-9]/g, '');
+    const localDigits = digitsOnly.length > 9 && digitsOnly.startsWith('221') ? digitsOnly.slice(3) : digitsOnly;
+    const upperCode = rawIdentifier.toUpperCase();
+
+    const userRes = await query(
+      `SELECT * FROM beneficiaries
+       WHERE REGEXP_REPLACE(COALESCE(phone, ''), '[^0-9]', '', 'g') = $1
+          OR REGEXP_REPLACE(COALESCE(phone, ''), '[^0-9]', '', 'g') = $2
+          OR UPPER(TRIM(COALESCE(cmu_number, ''))) = $3
+          OR UPPER(TRIM(COALESCE(numero_adherent, ''))) = $3
+       LIMIT 1`,
+      [digitsOnly || '__none__', localDigits || '__none__', upperCode]
+    );
 
     if (userRes.rows.length === 0) {
-      return res.status(404).json({ error: 'Aucun assuré trouvé avec ce numéro.' });
+      return res.status(404).json({ error: 'Aucun assuré trouvé avec ce numéro ou code carte CSU.' });
     }
 
     const user = userRes.rows[0];
-    // Vérification du code PIN avec support bcrypt + compatibilité legacy (PIN en clair)
-    // Les nouveaux PINs sont hachés avec bcrypt (commencent par '$2').
-    // Les anciens PINs en clair sont migrés automatiquement vers bcrypt lors d'un login réussi.
-    const storedPin = user.pin_code;
-    if (!storedPin) {
-      return res.status(401).json({ error: 'Aucun code PIN défini. Contactez votre mutuelle.' });
-    }
+    const providedPin = String(pinCode).trim();
+    const storedPin = user.pin_code || null;
+    const explicitAccessCode = String(user.access_code || '').trim();
 
     let pinValid = false;
-    const isHashed = typeof storedPin === 'string' && storedPin.startsWith('$2');
-    if (isHashed) {
-      pinValid = await bcrypt.compare(pinCode, storedPin);
-    } else {
-      // Legacy : PIN stocké en clair (à migrer)
-      pinValid = storedPin === pinCode;
+    let shouldMigrateToBcrypt = false;
+
+    if (explicitAccessCode && explicitAccessCode.toUpperCase() === providedPin.toUpperCase()) {
+      pinValid = true;
+    }
+
+    if (!pinValid && storedPin) {
+      const isHashed = typeof storedPin === 'string' && storedPin.startsWith('$2');
+      if (isHashed) {
+        pinValid = await bcrypt.compare(providedPin, storedPin);
+      } else {
+        pinValid = String(storedPin).trim() === providedPin;
+        if (pinValid) shouldMigrateToBcrypt = true;
+      }
+    }
+
+    // Premier accès : si aucun PIN ni access_code n'est défini, accepter les 4 derniers chiffres du téléphone
+    if (!pinValid && !storedPin && !explicitAccessCode) {
+      const userDigits = String(user.phone || '').replace(/[^0-9]/g, '');
+      if (userDigits.length >= 4 && providedPin === userDigits.slice(-4)) {
+        pinValid = true;
+        shouldMigrateToBcrypt = true;
+      }
     }
 
     if (!pinValid) {
-      return res.status(401).json({ error: 'Code PIN incorrect.' });
+      return res.status(401).json({ error: 'Code PIN ou mot de passe incorrect. Astuce : pour un premier accès, utilisez les 4 derniers chiffres de votre téléphone ou scannez votre carte QR.' });
     }
 
-    // Migration paresseuse : si le PIN était en clair, on le hache maintenant
-    if (!isHashed) {
+    // Migration paresseuse vers bcrypt
+    if (shouldMigrateToBcrypt) {
       try {
         const salt = await bcrypt.genSalt(10);
-        const hashedPin = await bcrypt.hash(pinCode, salt);
+        const hashedPin = await bcrypt.hash(providedPin, salt);
         await query('UPDATE beneficiaries SET pin_code = $1 WHERE id = $2', [hashedPin, user.id]);
       } catch (hashErr) {
         console.warn('Migration PIN bcrypt échouée (non bloquant) :', hashErr.message);

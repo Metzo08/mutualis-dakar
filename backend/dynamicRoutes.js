@@ -287,6 +287,172 @@ router.get('/api/gallery', async (req, res) => {
   }
 });
 
+// POST /api/gallery (Super Admin / Agent - créer une activité)
+router.post('/api/gallery', authenticateToken, requireRole('admin', 'agent'), async (req, res) => {
+  try {
+    const {
+      image,
+      category,
+      title_fr,
+      title_wo,
+      description_fr,
+      description_wo,
+      location_fr,
+      location_wo,
+      date_fr,
+      date_wo,
+      impact_fr,
+      impact_wo,
+      tags
+    } = req.body || {};
+
+    if (!title_fr || !description_fr) {
+      return res.status(400).json({ error: 'Le titre et la description sont obligatoires.' });
+    }
+
+    const safeImage = String(image || '/csu_hero_bg_real.png').trim();
+    if (safeImage.length > 250) {
+      await query('ALTER TABLE gallery_items ALTER COLUMN image TYPE TEXT').catch(() => {});
+    }
+
+    const safeTags = Array.isArray(tags)
+      ? tags.map((t) => String(t).trim()).filter(Boolean)
+      : String(tags || 'CSU, Sénégal')
+          .split(',')
+          .map((t) => t.trim())
+          .filter(Boolean);
+
+    const result = await query(
+      `INSERT INTO gallery_items
+        (image, category, title_fr, title_wo, description_fr, description_wo, location_fr, location_wo, date_fr, date_wo, impact_fr, impact_wo, tags)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+       RETURNING *`,
+      [
+        safeImage,
+        String(category || 'sensibilisation').trim(),
+        String(title_fr).trim(),
+        String(title_wo || title_fr).trim(),
+        String(description_fr).trim(),
+        String(description_wo || description_fr).trim(),
+        String(location_fr || 'Sénégal').trim(),
+        String(location_wo || location_fr || 'Sénégal').trim(),
+        String(date_fr || new Date().toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })).trim(),
+        String(date_wo || date_fr || new Date().toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })).trim(),
+        String(impact_fr || 'Impact communautaire').trim(),
+        String(impact_wo || impact_fr || 'Impact communautaire').trim(),
+        safeTags.length > 0 ? safeTags : ['CSU']
+      ]
+    );
+
+    res.status(201).json({ success: true, item: result.rows[0] });
+  } catch (err) {
+    console.error('Erreur création galerie :', err);
+    res.status(500).json({ error: 'Erreur lors de l\'ajout à la galerie.' });
+  }
+});
+
+// PUT /api/gallery/:id (Super Admin / Agent - modifier une activité)
+router.put('/api/gallery/:id', authenticateToken, requireRole('admin', 'agent'), async (req, res) => {
+  try {
+    const id = parseInt(req.params.id, 10);
+    if (!Number.isFinite(id)) {
+      return res.status(400).json({ error: 'Identifiant invalide.' });
+    }
+    const {
+      image,
+      category,
+      title_fr,
+      title_wo,
+      description_fr,
+      description_wo,
+      location_fr,
+      location_wo,
+      date_fr,
+      date_wo,
+      impact_fr,
+      impact_wo,
+      tags
+    } = req.body || {};
+
+    if (!title_fr || !description_fr) {
+      return res.status(400).json({ error: 'Le titre et la description sont obligatoires.' });
+    }
+
+    const safeImage = String(image || '/csu_hero_bg_real.png').trim();
+    if (safeImage.length > 250) {
+      await query('ALTER TABLE gallery_items ALTER COLUMN image TYPE TEXT').catch(() => {});
+    }
+
+    const safeTags = Array.isArray(tags)
+      ? tags.map((t) => String(t).trim()).filter(Boolean)
+      : String(tags || 'CSU')
+          .split(',')
+          .map((t) => t.trim())
+          .filter(Boolean);
+
+    const result = await query(
+      `UPDATE gallery_items
+       SET image = $1,
+           category = $2,
+           title_fr = $3,
+           title_wo = $4,
+           description_fr = $5,
+           description_wo = $6,
+           location_fr = $7,
+           location_wo = $8,
+           date_fr = $9,
+           date_wo = $10,
+           impact_fr = $11,
+           impact_wo = $12,
+           tags = $13
+       WHERE id = $14
+       RETURNING *`,
+      [
+        safeImage,
+        String(category || 'sensibilisation').trim(),
+        String(title_fr).trim(),
+        String(title_wo || title_fr).trim(),
+        String(description_fr).trim(),
+        String(description_wo || description_fr).trim(),
+        String(location_fr || 'Sénégal').trim(),
+        String(location_wo || location_fr || 'Sénégal').trim(),
+        String(date_fr || '').trim(),
+        String(date_wo || date_fr || '').trim(),
+        String(impact_fr || '').trim(),
+        String(impact_wo || impact_fr || '').trim(),
+        safeTags.length > 0 ? safeTags : ['CSU'],
+        id
+      ]
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: 'Élément introuvable.' });
+    }
+    res.json({ success: true, item: result.rows[0] });
+  } catch (err) {
+    console.error('Erreur modification galerie :', err);
+    res.status(500).json({ error: 'Erreur lors de la modification.' });
+  }
+});
+
+// DELETE /api/gallery/:id (Super Admin / Agent - supprimer une activité)
+router.delete('/api/gallery/:id', authenticateToken, requireRole('admin', 'agent'), async (req, res) => {
+  try {
+    const id = parseInt(req.params.id, 10);
+    if (!Number.isFinite(id)) {
+      return res.status(400).json({ error: 'Identifiant invalide.' });
+    }
+    const result = await query('DELETE FROM gallery_items WHERE id = $1 RETURNING id', [id]);
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: 'Élément introuvable.' });
+    }
+    res.json({ success: true, deletedId: id });
+  } catch (err) {
+    console.error('Erreur suppression galerie :', err);
+    res.status(500).json({ error: 'Erreur lors de la suppression.' });
+  }
+});
+
 // 4. Contenus Dynamiques
 // GET /api/dynamic-content/:key
 router.get('/api/dynamic-content/:key', async (req, res) => {
@@ -300,6 +466,29 @@ router.get('/api/dynamic-content/:key', async (req, res) => {
   } catch (err) {
     console.error('Erreur contenu dynamique :', err);
     res.status(500).json({ error: 'Erreur interne du serveur.' });
+  }
+});
+
+// PUT /api/dynamic-content/:key (Super Admin uniquement - mise à jour dynamique des pages institutionnelles/infos CSU)
+router.put('/api/dynamic-content/:key', authenticateToken, requireRole('admin'), async (req, res) => {
+  try {
+    const { key } = req.params;
+    const content = req.body && typeof req.body === 'object' ? req.body : null;
+    if (!key || !content) {
+      return res.status(400).json({ error: 'Clé et contenu JSON requis.' });
+    }
+    const result = await query(
+      `INSERT INTO dynamic_content (key, content, updated_at)
+       VALUES ($1, $2::jsonb, NOW())
+       ON CONFLICT (key) DO UPDATE
+       SET content = EXCLUDED.content, updated_at = NOW()
+       RETURNING key, content, updated_at`,
+      [String(key).trim(), JSON.stringify(content)]
+    );
+    res.json({ success: true, data: result.rows[0] });
+  } catch (err) {
+    console.error('Erreur mise à jour contenu dynamique :', err);
+    res.status(500).json({ error: 'Erreur lors de la mise à jour du contenu.' });
   }
 });
 

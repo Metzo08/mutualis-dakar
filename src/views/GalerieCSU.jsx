@@ -1,11 +1,30 @@
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import ProIcon from '../components/ProIcon';
 
-export default function GalerieCSU({ lang }) {
+export default function GalerieCSU({ lang, portalMode, agentUser }) {
+  const queryClient = useQueryClient();
   const [filter, setFilter] = useState('all');
   const [selectedItem, setSelectedItem] = useState(null);
+  const [showEditor, setShowEditor] = useState(false);
+  const [editingItem, setEditingItem] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const [statusMsg, setStatusMsg] = useState('');
+  const [formData, setFormData] = useState({
+    title_fr: '',
+    title_wo: '',
+    category: 'programmes',
+    description_fr: '',
+    description_wo: '',
+    location_fr: 'Dakar',
+    date_fr: new Date().toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }),
+    impact_fr: '',
+    tags: 'CSU, Sénégal',
+    image: '/csu_claims_hero.png'
+  });
+
+  const canManageGallery = portalMode === 'agent' && Boolean(agentUser);
 
   const dict = {
     fr: {
@@ -107,6 +126,7 @@ export default function GalerieCSU({ lang }) {
         : (galleryRaw?.data?.length > 0 ? galleryRaw.data : defaultGalleryItems));
   const galleryItems = gallerySource.map(item => ({
     id: item.id,
+    raw: item,
     image: item.image,
     category: item.category,
     title: lang === 'fr' ? item.title_fr : item.title_wo,
@@ -114,8 +134,121 @@ export default function GalerieCSU({ lang }) {
     location: lang === 'fr' ? item.location_fr : item.location_wo,
     date: lang === 'fr' ? item.date_fr : item.date_wo,
     impact: lang === 'fr' ? item.impact_fr : item.impact_wo,
-    tags: item.tags || []
+    tags: Array.isArray(item.tags) ? item.tags : []
   }));
+
+  const openCreateModal = () => {
+    setEditingItem(null);
+    setStatusMsg('');
+    setFormData({
+      title_fr: '',
+      title_wo: '',
+      category: 'programmes',
+      description_fr: '',
+      description_wo: '',
+      location_fr: 'Dakar',
+      date_fr: new Date().toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }),
+      impact_fr: '',
+      tags: 'CSU, Sénégal',
+      image: '/csu_claims_hero.png'
+    });
+    setShowEditor(true);
+  };
+
+  const openEditModal = (item, e) => {
+    if (e) e.stopPropagation();
+    const raw = item.raw || item;
+    setEditingItem(raw);
+    setStatusMsg('');
+    setFormData({
+      title_fr: raw.title_fr || item.title || '',
+      title_wo: raw.title_wo || '',
+      category: raw.category || 'programmes',
+      description_fr: raw.description_fr || item.description || '',
+      description_wo: raw.description_wo || '',
+      location_fr: raw.location_fr || item.location || 'Dakar',
+      date_fr: raw.date_fr || item.date || '',
+      impact_fr: raw.impact_fr || item.impact || '',
+      tags: Array.isArray(raw.tags) ? raw.tags.join(', ') : 'CSU, Sénégal',
+      image: raw.image || '/csu_claims_hero.png'
+    });
+    setShowEditor(true);
+  };
+
+  const handleImageUpload = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 2 * 1024 * 1024) {
+      setStatusMsg('Image trop volumineuse (max 2 Mo).');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      setFormData((prev) => ({ ...prev, image: reader.result }));
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleSaveGalleryItem = async (e) => {
+    e.preventDefault();
+    if (!formData.title_fr.trim() || !formData.description_fr.trim()) {
+      setStatusMsg('Le titre et la description sont obligatoires.');
+      return;
+    }
+    setSaving(true);
+    setStatusMsg('');
+    try {
+      const isEdit = Boolean(editingItem && editingItem.id);
+      const url = isEdit
+        ? `${window.API_BASE_URL}/api/gallery/${editingItem.id}`
+        : `${window.API_BASE_URL}/api/gallery`;
+      const res = await fetch(url, {
+        method: isEdit ? 'PUT' : 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${localStorage.getItem('cmu-token') || ''}`
+        },
+        body: JSON.stringify({
+          ...formData,
+          title_wo: formData.title_wo || formData.title_fr,
+          description_wo: formData.description_wo || formData.description_fr,
+          location_wo: formData.location_fr,
+          date_wo: formData.date_fr,
+          impact_wo: formData.impact_fr || 'Impact communautaire'
+        })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Erreur enregistrement');
+      await queryClient.invalidateQueries(['galleryList']);
+      setShowEditor(false);
+      setEditingItem(null);
+    } catch (err) {
+      setStatusMsg(err.message || 'Erreur lors de la sauvegarde.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDeleteGalleryItem = async (item, e) => {
+    if (e) e.stopPropagation();
+    if (!window.confirm(`Supprimer l'activité "${item.title}" de la galerie ?`)) return;
+    try {
+      const res = await fetch(`${window.API_BASE_URL}/api/gallery/${item.id}`, {
+        method: 'DELETE',
+        headers: {
+          Authorization: `Bearer ${localStorage.getItem('cmu-token') || ''}`
+        }
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error || 'Suppression impossible');
+      }
+      if (selectedItem?.id === item.id) setSelectedItem(null);
+      await queryClient.invalidateQueries(['galleryList']);
+    } catch (err) {
+      alert(err.message || 'Erreur lors de la suppression.');
+    }
+  };
 
   const filteredItems = filter === 'all' 
     ? galleryItems 
@@ -141,6 +274,29 @@ export default function GalerieCSU({ lang }) {
           <p style={{ color: '#f8fafc', fontSize: '1rem', fontWeight: '500', maxWidth: '700px', margin: '0 auto', textShadow: '0 1px 2px rgba(0,0,0,0.3)' }}>
             {t.subtitle}
           </p>
+          {canManageGallery && (
+            <button
+              type="button"
+              onClick={openCreateModal}
+              style={{
+                marginTop: '1.35rem',
+                background: '#059669',
+                color: '#ffffff',
+                border: '2px solid #ffffff',
+                borderRadius: '14px',
+                padding: '0.7rem 1.5rem',
+                fontWeight: '800',
+                fontSize: '0.92rem',
+                cursor: 'pointer',
+                boxShadow: '0 8px 24px rgba(0,0,0,0.28)',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.5rem'
+              }}
+            >
+              <ProIcon name="plus" size={16} /> {lang === 'fr' ? 'Ajouter une activité à la galerie' : 'Yokk activité bu bees'}
+            </button>
+          )}
         </div>
       </section>
 
@@ -225,14 +381,146 @@ export default function GalerieCSU({ lang }) {
                 {item.description}
               </p>
               
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.75rem', color: 'var(--text-muted)', borderTop: '1px solid var(--border-color)', paddingTop: '0.75rem', marginTop: 'auto' }}>
-                <span><ProIcon name="map-pin" /> {item.location.split(',')[0]}</span>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.75rem', color: 'var(--text-muted)', borderTop: '1px solid var(--border-color)', paddingTop: '0.75rem', marginTop: 'auto', gap: '0.5rem', flexWrap: 'wrap' }}>
+                <span><ProIcon name="map-pin" /> {(item.location || '').split(',')[0]}</span>
                 <span><ProIcon name="calendar" /> {item.date}</span>
               </div>
+              {canManageGallery && (
+                <div style={{ display: 'flex', gap: '0.5rem', marginTop: '0.85rem', paddingTop: '0.75rem', borderTop: '1px dashed var(--border-color)' }}>
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    style={{ flex: 1, fontSize: '0.78rem', padding: '0.4rem 0.6rem', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '0.35rem' }}
+                    onClick={(e) => openEditModal(item, e)}
+                  >
+                    <ProIcon name="pen-tool" size={14} /> Modifier
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    style={{ flex: 1, fontSize: '0.78rem', padding: '0.4rem 0.6rem', background: 'rgba(239,68,68,0.1)', color: '#dc2626', border: '1px solid rgba(239,68,68,0.3)', borderRadius: '8px', fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '0.35rem' }}
+                    onClick={(e) => handleDeleteGalleryItem(item, e)}
+                  >
+                    <ProIcon name="trash" size={14} /> Supprimer
+                  </button>
+                </div>
+              )}
             </div>
           </div>
         ))}
       </div>
+      )}
+
+      {/* Modale Super Admin : Ajouter / Modifier une activité de la galerie */}
+      {showEditor && canManageGallery && createPortal(
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(15, 23, 42, 0.86)',
+            backdropFilter: 'blur(10px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 999999,
+            padding: '1.25rem',
+            overflowY: 'auto'
+          }}
+          onClick={() => setShowEditor(false)}
+        >
+          <div
+            className="card text-left"
+            style={{
+              maxWidth: '680px',
+              width: '100%',
+              maxHeight: '90vh',
+              overflowY: 'auto',
+              padding: '2rem',
+              borderRadius: '22px',
+              background: 'var(--bg-card)',
+              border: '1px solid var(--border-color)',
+              position: 'relative',
+              margin: 'auto'
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={() => setShowEditor(false)}
+              style={{ position: 'absolute', top: '16px', right: '16px', width: '36px', height: '36px', borderRadius: '50%', border: '1px solid var(--border-color)', background: 'var(--bg-card-subtle)', color: 'var(--text-main)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+            >
+              <ProIcon name="x" size={16} />
+            </button>
+            <h3 style={{ margin: '0 0 1.25rem 0', fontSize: '1.3rem', fontWeight: 800, color: 'var(--primary)' }}>
+              {editingItem ? 'Modifier l\'activité' : 'Nouvelle activité de la galerie CSU'}
+            </h3>
+
+            <form onSubmit={handleSaveGalleryItem} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '1rem' }}>
+                <div className="form-group" style={{ margin: 0 }}>
+                  <label className="form-label">Titre (FR) *</label>
+                  <input type="text" className="form-control" value={formData.title_fr} onChange={(e) => setFormData({ ...formData, title_fr: e.target.value })} required />
+                </div>
+                <div className="form-group" style={{ margin: 0 }}>
+                  <label className="form-label">Catégorie</label>
+                  <select className="form-control" value={formData.category} onChange={(e) => setFormData({ ...formData, category: e.target.value })}>
+                    <option value="programmes">Programmes spéciaux</option>
+                    <option value="cliniques">Structures & soins</option>
+                    <option value="communautaire">Communautaire & enrôlement</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="form-group" style={{ margin: 0 }}>
+                <label className="form-label">Description (FR) *</label>
+                <textarea className="form-control" rows={3} value={formData.description_fr} onChange={(e) => setFormData({ ...formData, description_fr: e.target.value })} required />
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '1rem' }}>
+                <div className="form-group" style={{ margin: 0 }}>
+                  <label className="form-label">Lieu</label>
+                  <input type="text" className="form-control" value={formData.location_fr} onChange={(e) => setFormData({ ...formData, location_fr: e.target.value })} placeholder="Ex: Dakar Plateau" />
+                </div>
+                <div className="form-group" style={{ margin: 0 }}>
+                  <label className="form-label">Date</label>
+                  <input type="text" className="form-control" value={formData.date_fr} onChange={(e) => setFormData({ ...formData, date_fr: e.target.value })} placeholder="Ex: 29 Nov. 2026" />
+                </div>
+                <div className="form-group" style={{ margin: 0 }}>
+                  <label className="form-label">Impact clé</label>
+                  <input type="text" className="form-control" value={formData.impact_fr} onChange={(e) => setFormData({ ...formData, impact_fr: e.target.value })} placeholder="Ex: 250 familles enrôlées" />
+                </div>
+              </div>
+
+              <div className="form-group" style={{ margin: 0 }}>
+                <label className="form-label">Tags (séparés par des virgules)</label>
+                <input type="text" className="form-control" value={formData.tags} onChange={(e) => setFormData({ ...formData, tags: e.target.value })} placeholder="CSU, Dakar, Solidarité" />
+              </div>
+
+              <div className="form-group" style={{ margin: 0 }}>
+                <label className="form-label">Photo (Téléverser une image ou saisir une URL)</label>
+                <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center', flexWrap: 'wrap' }}>
+                  <input type="file" accept="image/*" onChange={handleImageUpload} style={{ fontSize: '0.85rem' }} />
+                  <input type="text" className="form-control" style={{ flex: 1, minWidth: '200px' }} value={formData.image} onChange={(e) => setFormData({ ...formData, image: e.target.value })} placeholder="/csu_claims_hero.png ou https://..." />
+                </div>
+                {formData.image && (
+                  <img src={formData.image} alt="Aperçu" style={{ marginTop: '0.65rem', width: '100%', maxHeight: '160px', objectFit: 'cover', borderRadius: '10px', border: '1px solid var(--border-color)' }} />
+                )}
+              </div>
+
+              {statusMsg && (
+                <div style={{ color: '#dc2626', fontSize: '0.85rem', fontWeight: 700 }}>{statusMsg}</div>
+              )}
+
+              <div style={{ display: 'flex', gap: '0.75rem', justifyContent: 'flex-end', marginTop: '0.5rem' }}>
+                <button type="button" className="btn btn-outline" onClick={() => setShowEditor(false)}>Annuler</button>
+                <button type="submit" className="btn btn-primary" disabled={saving}>
+                  {saving ? 'Enregistrement...' : (editingItem ? 'Enregistrer les modifications' : 'Publier dans la galerie')}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>,
+        document.body
       )}
 
       {/* Interactive Zoom Modal Centré sur le Viewport (Portal document.body) */}

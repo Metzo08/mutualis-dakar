@@ -740,9 +740,9 @@ export default function App() {
             );
           }
         case 'galerie':
-          return <GalerieCSU lang={lang} />;
+          return <GalerieCSU lang={lang} portalMode={portalMode} agentUser={agentUser} />;
         case 'infos-csu':
-          return <InfosCSU lang={lang} />;
+          return <InfosCSU lang={lang} portalMode={portalMode} agentUser={agentUser} />;
         case 'blog-experts':
           return (
             <BlogExperts

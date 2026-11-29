@@ -561,6 +561,123 @@ router.post('/api/cmu-card/:cmuNumber/unlock', async (req, res) => {
   }
 });
 
+// Définition / modification du code d'accès (mot de passe / PIN) par l'assuré depuis sa carte QR scannée
+router.post('/api/cmu-card/:cmuNumber/set-pin', async (req, res) => {
+  try {
+    const bcrypt = require('bcrypt');
+    const jwt = require('jsonwebtoken');
+    const rawParam = decodeURIComponent(String(req.params.cmuNumber || '')).trim();
+    const cleanCode = rawParam.split('?')[0].trim();
+    const upperCode = cleanCode.toUpperCase();
+    const normCode = upperCode.replace(/[^A-Z0-9]/g, '');
+    const baseCode = upperCode.replace(/\.(0|M\d+|\d+)$/i, '');
+    const normBase = baseCode.replace(/[^A-Z0-9]/g, '');
+
+    const { currentCode, newPassword, newPin } = req.body || {};
+    const desiredSecret = String(newPassword || newPin || '').trim();
+    if (!desiredSecret || desiredSecret.length < 4 || desiredSecret.length > 64) {
+      return res.status(400).json({ ok: false, error: 'Le nouveau mot de passe / code PIN doit contenir entre 4 et 64 caractères.' });
+    }
+
+    const bRes = await query(
+      `SELECT *
+       FROM beneficiaries
+       WHERE UPPER(TRIM(cmu_number)) = $1
+          OR UPPER(TRIM(COALESCE(numero_adherent, ''))) = $1
+          OR UPPER(TRIM(COALESCE(source_code, ''))) = $1
+          OR REGEXP_REPLACE(UPPER(COALESCE(cmu_number, '')), '[^A-Z0-9]', '', 'g') = $2
+          OR REGEXP_REPLACE(UPPER(COALESCE(cmu_number, '')), '[^A-Z0-9]', '', 'g') = $3
+          OR UPPER(TRIM(cmu_number)) = $4
+       LIMIT 1`,
+      [upperCode, normCode, normBase, `${baseCode}.0`]
+    );
+
+    if (bRes.rows.length === 0) {
+      return res.status(404).json({ ok: false, error: 'Carte assuré introuvable.' });
+    }
+    const b = bRes.rows[0];
+    const secret = process.env.JWT_SECRET || 'senmutuelles-secret-key-2026';
+
+    let authorized = false;
+
+    // 1. Autorisation via le jeton Bearer délivré juste après le déverrouillage de la carte QR
+    const authHeader = req.headers['authorization'];
+    const bearer = authHeader && authHeader.split(' ')[1];
+    if (bearer) {
+      try {
+        const decoded = jwt.verify(bearer, secret);
+        const tokenCmu = String(decoded.cmuNumber || '').trim().toUpperCase();
+        const dbCmu = String(b.cmu_number || '').trim().toUpperCase();
+        if ((decoded.id && Number(decoded.id) === Number(b.id)) || (tokenCmu && tokenCmu === dbCmu)) {
+          authorized = true;
+        }
+      } catch { /* fallback sur currentCode */ }
+    }
+
+    // 2. Sinon, vérification via l'ancien code / code MSD / 4 derniers chiffres du téléphone (premier accès)
+    if (!authorized && currentCode) {
+      const provided = String(currentCode).trim();
+      const explicitAccessCode = String(b.access_code || '').trim();
+      const storedPin = b.pin_code || null;
+
+      if (explicitAccessCode && explicitAccessCode.toUpperCase() === provided.toUpperCase()) {
+        authorized = true;
+      } else if (storedPin) {
+        if (typeof storedPin === 'string' && storedPin.startsWith('$2')) {
+          authorized = await bcrypt.compare(provided, storedPin);
+        } else {
+          authorized = String(storedPin).trim().toUpperCase() === provided.toUpperCase();
+        }
+      } else {
+        const phoneDigits = String(b.phone || '').replace(/[^0-9]/g, '');
+        if (phoneDigits.length >= 4 && provided === phoneDigits.slice(-4)) {
+          authorized = true;
+        }
+      }
+    }
+
+    if (!authorized) {
+      return res.status(401).json({
+        ok: false,
+        error: 'Code actuel incorrect ou session expirée. Déverrouillez d\'abord votre carte avec votre code actuel (ou les 4 derniers chiffres de votre téléphone).'
+      });
+    }
+
+    const salt = await bcrypt.genSalt(10);
+    const hashed = await bcrypt.hash(desiredSecret, salt);
+
+    await query(
+      `UPDATE beneficiaries
+       SET pin_code = $1, access_code = NULL
+       WHERE id = $2`,
+      [hashed, b.id]
+    ).catch(async () => {
+      await query('UPDATE beneficiaries SET pin_code = $1 WHERE id = $2', [hashed, b.id]);
+    });
+
+    const freshToken = jwt.sign(
+      {
+        id: b.id,
+        cmuNumber: b.cmu_number || cleanCode,
+        phone: b.phone || '',
+        role: 'citizen'
+      },
+      secret,
+      { expiresIn: '12h' }
+    );
+
+    return res.json({
+      ok: true,
+      token: freshToken,
+      cmuNumber: b.cmu_number || cleanCode,
+      message: 'Votre mot de passe / code PIN personnel a été enregistré. Vous pouvez désormais vous connecter à votre espace assuré.'
+    });
+  } catch (err) {
+    console.error('[cmu-card/set-pin] Erreur :', err.message);
+    return res.status(500).json({ ok: false, error: 'Impossible d\'enregistrer votre nouveau code pour le moment.' });
+  }
+});
+
 // ============================================================================
 // TABLEAU DE BORD AGENT — KPIs CSU
 // ============================================================================

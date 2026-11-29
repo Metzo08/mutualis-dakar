@@ -969,126 +969,184 @@ export default function BlogExperts({ lang, portalMode, agentUser, partnerUser }
           </div>
         </div>
       ) : (
-        // Articles List Grid
-        <div className="grid grid-3" style={{ gap: '2rem' }}>
-          {/* Main Articles list (Span 2) */}
-          <div style={{ gridColumn: 'span 2', display: 'flex', flexDirection: 'column', gap: '2rem' }}>
-            {allArticles.map(article => (
-              <article 
-                key={article.id}
-                className="card text-left"
-                style={{ 
-                  padding: '2rem', 
-                  background: 'var(--bg-card)', 
-                  border: '1px solid var(--border-color)', 
-                  borderRadius: '16px',
-                  cursor: 'pointer',
-                  transition: 'transform 0.2s, box-shadow 0.2s'
-                }}
-                onClick={() => setSelectedArticle(article)}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.transform = 'translateY(-3px)';
-                  e.currentTarget.style.boxShadow = 'var(--shadow-md)';
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.transform = 'translateY(0)';
-                  e.currentTarget.style.boxShadow = 'var(--shadow-sm)';
-                }}
-              >
-                <div style={{ display: 'flex', gap: '1.5rem', flexWrap: 'wrap-reverse', alignItems: 'center' }}>
-                  <div style={{ flex: 1, minWidth: '220px' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.75rem', color: 'var(--text-muted)', marginBottom: '0.75rem' }}>
-                      <span>{article.author} — {getRelativeTime(article)}</span>
-                      <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center' }}>
-                        <span><ProIcon name="clock" /> {article.readTime}</span>
-                        <span><ProIcon name="message-square" /> {article.comment_count || 0}</span>
-                        <button 
+        // Articles List Grid — Présentation éditoriale moderne, aérée & 100% responsive
+        <div className="blog-editorial-layout" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 300px', gap: '2rem', alignItems: 'start' }}>
+          <style>{`
+            @media (max-width: 960px) {
+              .blog-editorial-layout { grid-template-columns: 1fr !important; }
+            }
+            .blog-article-card {
+              transition: transform 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease;
+            }
+            .blog-article-card:hover {
+              transform: translateY(-4px);
+              box-shadow: 0 14px 32px rgba(15, 23, 42, 0.1) !important;
+              border-color: var(--primary) !important;
+            }
+            .blog-article-card:hover .blog-card-img {
+              transform: scale(1.04);
+            }
+          `}</style>
+
+          {/* Main Articles Grid */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: '1.5rem', minWidth: 0 }}>
+            {allArticles.map(article => {
+              const cleanTitle = String(article.title || '').replace(/mutualis(\s+dakar)?/gi, 'SenMutuelles');
+              const cleanPreview = String(article.preview || '').replace(/mutualis(\s+dakar)?/gi, 'SenMutuelles');
+              return (
+                <article
+                  key={article.id}
+                  className="card text-left blog-article-card"
+                  style={{
+                    padding: 0,
+                    background: 'var(--bg-card)',
+                    border: '1px solid var(--border-color)',
+                    borderRadius: '18px',
+                    cursor: 'pointer',
+                    overflow: 'hidden',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    height: '100%'
+                  }}
+                  onClick={() => setSelectedArticle({
+                    ...article,
+                    title: cleanTitle,
+                    preview: cleanPreview,
+                    content: String(article.content || '').replace(/mutualis(\s+dakar)?/gi, 'SenMutuelles')
+                  })}
+                >
+                  {/* Cover Image Header */}
+                  <div style={{ position: 'relative', width: '100%', height: '185px', overflow: 'hidden', background: 'var(--bg-card-subtle)', flexShrink: 0 }}>
+                    <img
+                      src={article.imageUrl || '/csu_blog_hero.png'}
+                      alt={cleanTitle}
+                      className="blog-card-img"
+                      onError={(e) => { e.target.onerror = null; e.target.src = '/csu_blog_hero.png'; }}
+                      style={{
+                        width: '100%',
+                        height: '100%',
+                        objectFit: 'cover',
+                        transition: 'transform 0.35s ease'
+                      }}
+                    />
+                    <span
+                      style={{
+                        position: 'absolute',
+                        top: '12px',
+                        right: '12px',
+                        background: 'rgba(15, 23, 42, 0.78)',
+                        backdropFilter: 'blur(6px)',
+                        color: '#ffffff',
+                        padding: '0.28rem 0.7rem',
+                        borderRadius: '999px',
+                        fontSize: '0.73rem',
+                        fontWeight: 700,
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '0.35rem'
+                      }}
+                    >
+                      <ProIcon name="clock" size={12} /> {article.readTime}
+                    </span>
+                  </div>
+
+                  {/* Card Body */}
+                  <div style={{ padding: '1.35rem', display: 'flex', flexDirection: 'column', flex: 1, gap: '0.75rem' }}>
+                    {/* Author & Relative Time — Zero collision */}
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.4rem', fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem', fontWeight: 700, color: 'var(--text-main)' }}>
+                        <span style={{ width: '26px', height: '26px', borderRadius: '50%', background: 'var(--bg-card-subtle)', border: '1px solid var(--border-color)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.9rem' }}>
+                          {article.avatar || '🩺'}
+                        </span>
+                        {article.author}
+                      </span>
+                      <span style={{ fontSize: '0.74rem', color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
+                        {getRelativeTime(article)}
+                      </span>
+                    </div>
+
+                    <h3 style={{ fontSize: '1.12rem', fontWeight: 800, color: 'var(--primary)', margin: 0, lineHeight: 1.35 }}>
+                      {cleanTitle}
+                    </h3>
+
+                    <p style={{ fontSize: '0.88rem', color: 'var(--text-sub)', lineHeight: 1.55, margin: 0, flex: 1, display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
+                      {cleanPreview}
+                    </p>
+
+                    {/* Footer Reactions + CTA */}
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.75rem', paddingTop: '0.85rem', marginTop: 'auto', borderTop: '1px solid var(--border-color)' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem', fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+                        <button
                           onClick={(e) => handleLike(article.id, e)}
                           style={{
                             background: 'transparent',
                             border: 'none',
                             cursor: 'pointer',
-                            fontSize: '0.9rem',
-                            display: 'flex',
+                            fontSize: '0.82rem',
+                            fontWeight: 700,
+                            display: 'inline-flex',
                             alignItems: 'center',
-                            gap: '0.2rem',
+                            gap: '0.25rem',
                             padding: 0,
-                            color: likedArticles[article.id] ? 'var(--danger)' : 'var(--text-muted)',
-                            transition: 'transform 0.2s'
+                            color: likedArticles[article.id] ? 'var(--danger)' : 'var(--text-muted)'
                           }}
-                          onMouseEnter={(e) => e.currentTarget.style.transform = 'scale(1.2)'}
-                          onMouseLeave={(e) => e.currentTarget.style.transform = 'scale(1)'}
                         >
                           {likedArticles[article.id] ? '❤️' : '🤍'} {likes[article.id] || 0}
                         </button>
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}>
+                          <ProIcon name="message-square" size={14} /> {article.comment_count || 0}
+                        </span>
+                        {canPublishArticle && (
+                          <button
+                            type="button"
+                            onClick={(e) => { e.stopPropagation(); handleStartEdit(article); }}
+                            style={{ background: 'transparent', border: 'none', color: '#d97706', cursor: 'pointer', fontSize: '0.76rem', fontWeight: 700, padding: 0 }}
+                            title="Modifier cet article"
+                          >
+                            Modifier
+                          </button>
+                        )}
                       </div>
-                    </div>
-                    
-                    <h3 style={{ fontSize: '1.35rem', fontWeight: '850', color: 'var(--primary)', marginBottom: '0.75rem' }}>
-                      {article.title}
-                    </h3>
-                    
-                    <p style={{ fontSize: '0.9rem', color: 'var(--text-sub)', lineHeight: '1.5', margin: 0 }}>
-                      {article.preview}
-                    </p>
-                    
-                    <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '1.25rem' }}>
-                      <span style={{ fontSize: '0.8rem', fontWeight: 'bold', color: 'var(--secondary)' }}>
-                        {lang === 'fr' ? 'Lire l\'article →' : 'Lire article bi →'}
+                      <span style={{ fontSize: '0.82rem', fontWeight: 800, color: 'var(--secondary)', whiteSpace: 'nowrap' }}>
+                        {lang === 'fr' ? "Lire l'article →" : 'Jàng article bi →'}
                       </span>
                     </div>
                   </div>
-
-                  {article.imageUrl && (
-                    <img 
-                      src={article.imageUrl} 
-                      alt={article.title}
-                      onError={(e) => { e.target.onerror = null; e.target.src = '/csu_blog_hero.png'; }}
-                      style={{ 
-                        width: '120px', 
-                        height: '120px', 
-                        objectFit: 'cover', 
-                        borderRadius: '12px', 
-                        border: '1px solid var(--border-color)',
-                        flexShrink: 0
-                      }} 
-                    />
-                  )}
-                </div>
-              </article>
-            ))}
+                </article>
+              );
+            })}
           </div>
 
           {/* Sidebar right: Info & Tips */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem', position: 'sticky', top: '1.5rem' }}>
             {/* Health Tips */}
-            <div className="card text-left" style={{ padding: '1.5rem', background: 'var(--bg-card)', border: '1px solid var(--border-color)' }}>
-              <h3 style={{ fontSize: '1.1rem', fontWeight: '800', color: 'var(--secondary)', marginBottom: '1rem' }}>
+            <div className="card text-left" style={{ padding: '1.5rem', background: 'var(--bg-card)', border: '1px solid var(--border-color)', borderRadius: '18px' }}>
+              <h3 style={{ fontSize: '1.08rem', fontWeight: '800', color: 'var(--secondary)', marginBottom: '1.1rem', display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
                 <ProIcon name="megaphone" /> {t.sidebarTitle}
               </h3>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
                 {flashTips.map((tip, idx) => (
-                  <div key={idx} style={{ paddingBottom: '0.75rem', borderBottom: idx < flashTips.length - 1 ? '1px solid var(--border-color)' : 'none' }}>
-                    <span style={{ fontSize: '0.85rem', fontWeight: 'bold', color: 'var(--text-main)', display: 'block', marginBottom: '0.25rem' }}>{tip.title}</span>
-                    <p style={{ fontSize: '0.78rem', color: 'var(--text-sub)', margin: 0 }}>{tip.text}</p>
+                  <div key={idx} style={{ paddingBottom: '0.85rem', borderBottom: idx < flashTips.length - 1 ? '1px solid var(--border-color)' : 'none' }}>
+                    <span style={{ fontSize: '0.88rem', fontWeight: 800, color: 'var(--text-main)', display: 'block', marginBottom: '0.25rem' }}>{tip.title}</span>
+                    <p style={{ fontSize: '0.8rem', color: 'var(--text-sub)', margin: 0, lineHeight: 1.5 }}>{tip.text}</p>
                   </div>
                 ))}
               </div>
             </div>
 
-            {/* General Blog Note / Contribution trigger (Agent / Médecin / Sage-femme / SuperAdmin) */}
+            {/* General Blog Note / Contribution trigger */}
             {canPublishArticle && (
-              <div className="card text-left" style={{ padding: '1.5rem', background: 'var(--bg-card-subtle)', border: '1px dashed var(--border-color)', borderRadius: '16px' }}>
-                <span style={{ fontWeight: 'bold', color: 'var(--text-main)', fontSize: '0.85rem', display: 'block', marginBottom: '0.5rem' }}>
+              <div className="card text-left" style={{ padding: '1.5rem', background: 'var(--bg-card-subtle)', border: '1px dashed var(--border-color)', borderRadius: '18px' }}>
+                <span style={{ fontWeight: 'bold', color: 'var(--text-main)', fontSize: '0.88rem', display: 'block', marginBottom: '0.5rem' }}>
                   <ProIcon name="pen-tool" /> {lang === 'fr' ? 'Rédiger un article expert' : 'Bind sa article'}
                 </span>
-                <p style={{ fontSize: '0.75rem', color: 'var(--text-sub)', lineHeight: '1.4', marginBottom: '1rem' }}>
+                <p style={{ fontSize: '0.78rem', color: 'var(--text-sub)', lineHeight: '1.45', marginBottom: '1rem' }}>
                   {lang === 'fr'
                     ? `Ajoutez un nouvel article d'analyse ou conseil d'expert pour informer les assurés. Vous publiez en tant que ${authorRole || 'expert santé'}.`
                     : 'Bindal article bu bees ngir leral askan wi.'}
                 </p>
-                <button 
-                  className="btn btn-primary btn-sm" 
+                <button
+                  className="btn btn-primary btn-sm"
                   style={{ width: '100%' }}
                   onClick={handleOpenNewArticleModal}
                 >
