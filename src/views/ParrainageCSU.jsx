@@ -3,6 +3,7 @@ import QRCode from 'qrcode';
 import { generateOfficialPdf } from '../utils/pdfGenerator';
 import { outboxAdd } from '../utils/offline';
 import ProIcon from '../components/ProIcon';
+import MsdPlaidoyerPanel from '../components/MsdPlaidoyerPanel';
 
 export default function ParrainageCSU({ lang, initialPackage = 'individuel', portalMode, agentUser }) {
   // Agent Dashboard states & logic
@@ -1916,6 +1917,11 @@ export default function ParrainageCSU({ lang, initialPackage = 'individuel', por
           )}
 
         </div>
+      </div>
+
+      {/* Plaidoyers officiels des MSD vers autorités & mécènes */}
+      <div className="container" style={{ maxWidth: '1100px', margin: '0 auto 2.5rem auto' }}>
+        <MsdPlaidoyerPanel portalMode={portalMode} agentUser={agentUser} lang={lang} />
       </div>
     </div>
   );

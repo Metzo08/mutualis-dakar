@@ -186,18 +186,61 @@ export default function Header({
         </small>
       </div>
 
-      {/* 🌳 2. Un peu plus bas : Logo Officiel UNAMUSC Sénégal (Transparent) */}
+      {/* 🌐 2. Sphère 3D Rotative SenMutuelles (Mutualité, Santé, Famille, Couverture) + UNAMUSC */}
       <div className="sidebar-brand-block mb-3 text-center" style={{ cursor: 'pointer', padding: '0 0.5rem' }} onClick={() => setView('home')}>
-        <img 
-          src="/unamusc_logo.png" 
-          alt="UNAMUSC Sénégal" 
-          style={{ width: '120px', height: 'auto', maxHeight: '115px', objectFit: 'contain', margin: '0 auto', display: 'block' }} 
-        />
-        <span className="fw-bold text-success d-block mt-2" style={{ fontSize: '0.85rem', letterSpacing: '0.5px', lineHeight: '1.2' }}>
-          UNAMUSC Sénégal
+        <style>{`
+          @keyframes senSphereRotate {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+          }
+          @keyframes senSphereFloat {
+            0%, 100% { transform: translateY(0px) scale(1); }
+            50% { transform: translateY(-3px) scale(1.03); }
+          }
+          .sen-sphere-orbit {
+            position: relative;
+            width: 84px;
+            height: 84px;
+            margin: 0 auto 0.5rem auto;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: radial-gradient(circle at 32% 30%, rgba(255,255,255,0.98) 0%, rgba(240,253,244,0.92) 60%, rgba(16,185,129,0.22) 100%);
+            box-shadow: 0 8px 24px rgba(5, 150, 105, 0.32), inset -6px -6px 14px rgba(15, 23, 42, 0.18), inset 4px 4px 10px rgba(255, 255, 255, 0.85);
+            animation: senSphereFloat 4.5s ease-in-out infinite;
+            overflow: hidden;
+          }
+          .sen-sphere-img {
+            width: 96%;
+            height: 96%;
+            object-fit: cover;
+            border-radius: 50%;
+            animation: senSphereRotate 22s linear infinite;
+            filter: contrast(1.04) saturate(1.08);
+          }
+          .sen-sphere-gloss {
+            position: absolute;
+            inset: 0;
+            border-radius: 50%;
+            background: radial-gradient(circle at 30% 25%, rgba(255,255,255,0.52) 0%, rgba(255,255,255,0) 48%, rgba(15,23,42,0.22) 100%);
+            pointer-events: none;
+          }
+        `}</style>
+        <div className="sen-sphere-orbit" title="SenMutuelles — Mutuelle · Santé · Famille · Couverture · Solidarité">
+          <img
+            src="/senmutuelles-sphere.png"
+            alt="Sphère SenMutuelles — Mutuelle, Santé, Famille, Couverture"
+            className="sen-sphere-img"
+            onError={(e) => { e.target.onerror = null; e.target.src = '/unamusc_logo.png'; }}
+          />
+          <div className="sen-sphere-gloss" />
+        </div>
+        <span className="fw-bold text-success d-block" style={{ fontSize: '0.92rem', letterSpacing: '0.4px', lineHeight: '1.2' }}>
+          SenMutuelles
         </span>
-        <small className="text-white-50 d-block" style={{ fontSize: '0.66rem', marginTop: '0.15rem' }}>
-          Union nationale des mutuelles de santé
+        <small className="text-white-50 d-block" style={{ fontSize: '0.64rem', marginTop: '0.15rem', lineHeight: 1.3 }}>
+          UNAMUSC Sénégal · Mutualité &amp; Solidarité
         </small>
       </div>
 

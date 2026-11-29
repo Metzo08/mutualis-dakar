@@ -3377,6 +3377,68 @@ const safeProgram = CARD_PROGRAMS[nextProgram] ? nextProgram : 'CLASSIC';
               </select>
             </div>
 
+            {/* Sélection rapide & bien visible de la carte individuelle à générer (Titulaire ou Ayants droit majeurs) */}
+            <div
+              className="mb-4 p-3.5 rounded-4"
+              style={{
+                background: 'linear-gradient(135deg, rgba(5, 150, 105, 0.09) 0%, rgba(16, 185, 129, 0.04) 100%)',
+                border: '2px solid rgba(5, 150, 105, 0.4)',
+                borderRadius: '18px'
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.75rem' }}>
+                <label className="fw-extrabold m-0" style={{ fontSize: '0.95rem', color: '#059669', display: 'inline-flex', alignItems: 'center', gap: '0.45rem' }}>
+                  <ProIcon name="id-card" size={17} /> Sélectionner la carte individuelle à générer
+                </label>
+                <span className="badge" style={{ background: '#059669', color: '#fff', fontSize: '0.72rem', fontWeight: 700, borderRadius: '999px', padding: '0.25rem 0.65rem' }}>
+                  {1 + (majorDependents ? majorDependents.length : 0)} carte(s) disponible(s)
+                </span>
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '0.65rem' }}>
+                <button
+                  type="button"
+                  onClick={() => setSelectedCardType('PRINCIPAL')}
+                  style={{
+                    textAlign: 'left',
+                    padding: '0.75rem 0.9rem',
+                    borderRadius: '13px',
+                    cursor: 'pointer',
+                    background: selectedCardType === 'PRINCIPAL' ? '#059669' : 'var(--bg-card)',
+                    color: selectedCardType === 'PRINCIPAL' ? '#ffffff' : 'var(--text-main)',
+                    border: selectedCardType === 'PRINCIPAL' ? '2px solid #10b981' : '1.5px solid var(--border-color)',
+                    fontWeight: 800,
+                    fontSize: '0.84rem',
+                    boxShadow: selectedCardType === 'PRINCIPAL' ? '0 6px 18px rgba(5, 150, 105, 0.28)' : 'none'
+                  }}
+                >
+                  <div>Titulaire : {currentMember.firstName} {currentMember.lastName}</div>
+                  <div style={{ fontSize: '0.73rem', opacity: 0.88, fontFamily: 'monospace', marginTop: '2px' }}>{currentMember.cmuNumber}</div>
+                </button>
+                {(majorDependents || []).map((dep, idx) => (
+                  <button
+                    key={`top-major-${idx}`}
+                    type="button"
+                    onClick={() => setSelectedCardType(`MAJOR_${idx}`)}
+                    style={{
+                      textAlign: 'left',
+                      padding: '0.75rem 0.9rem',
+                      borderRadius: '13px',
+                      cursor: 'pointer',
+                      background: selectedCardType === `MAJOR_${idx}` ? '#059669' : 'var(--bg-card)',
+                      color: selectedCardType === `MAJOR_${idx}` ? '#ffffff' : 'var(--text-main)',
+                      border: selectedCardType === `MAJOR_${idx}` ? '2px solid #10b981' : '1.5px solid var(--border-color)',
+                      fontWeight: 800,
+                      fontSize: '0.84rem',
+                      boxShadow: selectedCardType === `MAJOR_${idx}` ? '0 6px 18px rgba(5, 150, 105, 0.28)' : 'none'
+                    }}
+                  >
+                    <div>Ayant droit : {dep.name || `${dep.firstName || ''} ${dep.lastName || ''}`}</div>
+                    <div style={{ fontSize: '0.73rem', opacity: 0.88, marginTop: '2px' }}>{dep.relation || 'Majeur'}</div>
+                  </button>
+                ))}
+              </div>
+            </div>
+
             {/* ── Suppression multiple ────────────────────────────────────
                 Permet de retirer plusieurs fiches d'un coup, avec un filtre
                 (par exemple tous les codes d'un import erroné). */}

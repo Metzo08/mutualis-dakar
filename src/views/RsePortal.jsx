@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import ProIcon from '../components/ProIcon';
+import MsdPlaidoyerPanel from '../components/MsdPlaidoyerPanel';
 
 export default function RsePortal({ portalMode, agentUser }) {
   const [beneficiariesCount, setBeneficiariesCount] = useState(50);
@@ -742,6 +743,9 @@ export default function RsePortal({ portalMode, agentUser }) {
             </div>
           </section>
         )}
+
+        {/* Plaidoyers officiels des MSD vers autorités & mécènes (persistés en base + transmission WhatsApp / E-mail) */}
+        <MsdPlaidoyerPanel portalMode={portalMode} agentUser={agentUser} lang="fr" />
 
       </div>
 

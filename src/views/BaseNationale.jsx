@@ -130,20 +130,21 @@ export default function BaseNationale({ lang, setView, setViewTab = null }) {
       id: 3,
       name: 'MSD mutuelle de santé départementale de Dakar',
       region: 'Dakar',
-      commune: 'Dakar Plateau',
+      commune: 'Dakar (Union départementale de Dakar)',
       status: 'active',
+      operational: true,
       agreement: 'UD-DK-001-2018',
       manager: 'Assane Diop',
       phone: '+221 33 821 10 10',
       email: 'ud.dakar@unamusc.sn',
       rates: 'Cotisation faitière',
-      services: 'Coordination départementale des mutuelles de Dakar, audit',
+      services: 'Coordination départementale des mutuelles de Dakar, enrôlement & cartes QR actifs',
       certified: true,
-      lastUpdate: '10/06/2026',
-      lat: 14.6865,
-      lng: -17.4475,
-      landmark: 'Avenue Blaise Diagne, près de l\'Hôtel de Ville de Dakar.',
-      localInfo: 'Coordination des mutuelles de santé communales du département de Dakar. Accompagnement technique.'
+      lastUpdate: '29/11/2026',
+      lat: 14.7384648,
+      lng: -17.4552805,
+      landmark: 'Union départementale de Dakar (MSD de Dakar) — Seul MSD actuellement opérationnel.',
+      localInfo: 'MSD de Dakar : actuellement opérationnel sur SenMutuelles (enrôlement, cartes QR, tiers-payant et suivi des assurés).'
     },
     {
       id: 4,
@@ -829,26 +830,41 @@ export default function BaseNationale({ lang, setView, setViewTab = null }) {
       }
 
       if (lat && lon) {
-        const markerColor = mutuelle.status === 'active' ? 'var(--success)' : 'var(--danger)';
-        const svgIcon = `
-          <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2">
-            <circle cx="12" cy="12" r="10" fill="${markerColor}" />
-            <circle cx="12" cy="12" r="4" fill="white" />
-          </svg>
-        `;
+        const isMsdDakar = mutuelle.operational === true || mutuelle.id === 3 || String(mutuelle.name || '').toLowerCase().includes('départementale de dakar');
+        const isOtherMsd = !isMsdDakar && String(mutuelle.name || '').toLowerCase().startsWith('msd ');
+        const markerColor = isMsdDakar ? '#059669' : isOtherMsd ? '#64748b' : (mutuelle.status === 'active' ? 'var(--success)' : 'var(--danger)');
+        const svgIcon = isMsdDakar
+          ? `
+            <div class="msd-dakar-pulse-wrap" style="position:relative;width:38px;height:38px;display:flex;align-items:center;justify-content:center;">
+              <span class="msd-dakar-ring"></span>
+              <span class="msd-dakar-core"></span>
+            </div>
+          `
+          : `
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" style="opacity:${isOtherMsd ? '0.68' : '1'};">
+              <circle cx="12" cy="12" r="10" fill="${markerColor}" />
+              <circle cx="12" cy="12" r="4" fill="white" />
+            </svg>
+          `;
 
         const customIcon = window.L.divIcon({
           html: svgIcon,
-          className: 'custom-map-icon',
-          iconSize: [30, 30],
-          iconAnchor: [15, 15]
+          className: isMsdDakar ? 'custom-map-icon msd-dakar-live-icon' : 'custom-map-icon',
+          iconSize: isMsdDakar ? [38, 38] : [28, 28],
+          iconAnchor: isMsdDakar ? [19, 19] : [14, 14]
         });
 
-        const marker = window.L.marker([lat, lon], { icon: customIcon })
+        const badgeLabel = isMsdDakar
+          ? '● OPÉRATIONNEL — ACTIF'
+          : isOtherMsd
+            ? 'DÉPLOIEMENT EN COURS'
+            : (mutuelle.status === 'active' ? 'AGRÉÉE' : 'En sommeil');
+
+        const marker = window.L.marker([lat, lon], { icon: customIcon, zIndexOffset: isMsdDakar ? 1000 : 0 })
           .bindPopup(`
-            <div style="font-family: var(--font-body); padding: 10px; min-width: 220px; text-align: left; line-height: 1.4;">
-              <div style="font-size: 0.65rem; color: #fff; background: ${markerColor}; display: inline-block; padding: 2px 6px; border-radius: 4px; margin-bottom: 5px; font-weight: bold;">
-                ${mutuelle.status === 'active' ? 'AGRÉÉE' : 'En sommeil'}
+            <div style="font-family: var(--font-body); padding: 10px; min-width: 230px; text-align: left; line-height: 1.4;">
+              <div style="font-size: 0.65rem; color: #fff; background: ${markerColor}; display: inline-block; padding: 3px 8px; border-radius: 999px; margin-bottom: 6px; font-weight: 800;">
+                ${badgeLabel}
               </div>
               <h4 style="margin: 0 0 4px 0; color: #0f172a; font-size: 0.95rem; font-weight: 800;">${mutuelle.name}</h4>
               <p style="margin: 0 0 4px 0; font-size: 0.78rem; color: #475569;"><ProIcon name="map-pin" /> ${mutuelle.commune} (${mutuelle.region})</p>
@@ -1023,10 +1039,44 @@ export default function BaseNationale({ lang, setView, setViewTab = null }) {
 
         {/* Map Container */}
         <div className="card" style={{ marginBottom: '2rem', padding: '1rem' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
-            <h3 style={{ color: 'var(--primary)', fontSize: '1.2rem', fontWeight: 'bold', margin: 0 }}>
-              {lang === 'fr' ? 'Cartographie des mutuelles' : 'Kàrtu mutuelle yi'}
-            </h3>
+          <style>{`
+            @keyframes msdDakarRadar {
+              0% { transform: scale(0.75); opacity: 0.95; }
+              70% { transform: scale(2.05); opacity: 0; }
+              100% { transform: scale(2.05); opacity: 0; }
+            }
+            @keyframes msdDakarBlink {
+              0%, 100% { box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.35), 0 0 14px #10b981; transform: scale(1); }
+              50% { box-shadow: 0 0 0 6px rgba(16, 185, 129, 0.18), 0 0 22px #34d399; transform: scale(1.12); }
+            }
+            .msd-dakar-ring {
+              position: absolute;
+              width: 26px;
+              height: 26px;
+              border-radius: 50%;
+              background: rgba(16, 185, 129, 0.45);
+              animation: msdDakarRadar 1.7s ease-out infinite;
+            }
+            .msd-dakar-core {
+              position: relative;
+              width: 18px;
+              height: 18px;
+              border-radius: 50%;
+              background: #059669;
+              border: 3px solid #ffffff;
+              animation: msdDakarBlink 1.7s ease-in-out infinite;
+            }
+          `}</style>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem', flexWrap: 'wrap', gap: '0.75rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
+              <h3 style={{ color: 'var(--primary)', fontSize: '1.2rem', fontWeight: 'bold', margin: 0 }}>
+                {lang === 'fr' ? 'Cartographie des mutuelles' : 'Kàrtu mutuelle yi'}
+              </h3>
+              <span className="badge" style={{ background: 'rgba(5, 150, 105, 0.15)', color: '#059669', border: '1px solid rgba(5, 150, 105, 0.4)', fontWeight: 800, display: 'inline-flex', alignItems: 'center', gap: '0.4rem', padding: '0.35rem 0.75rem', borderRadius: '999px' }}>
+                <span style={{ width: '9px', height: '9px', borderRadius: '50%', background: '#10b981', display: 'inline-block', animation: 'msdDakarBlink 1.5s infinite' }} />
+                MSD de Dakar · Seul MSD opérationnel
+              </span>
+            </div>
             <button 
               className="btn btn-outline btn-sm" 
               onClick={() => setShowMap(!showMap)}
@@ -1040,11 +1090,6 @@ export default function BaseNationale({ lang, setView, setViewTab = null }) {
             id="annuaire-map" 
             className="annuaire-map-container"
             style={{ 
-              // le conteneur ne doit JAMAIS valoir zero hauteur : Leaflet
-              // mesure ses tuiles au montage, et sur un element masque
-              // (`display: none`) il releve 0x0 — la carte restait grise
-              // meme apres un `invalidateSize`. On le masque donc
-              // visuellement tout en le gardant dans le flux.
               opacity: showMap ? 1 : 0,
               height: showMap ? undefined : 0,
               minHeight: showMap ? undefined : 0,
@@ -1052,6 +1097,31 @@ export default function BaseNationale({ lang, setView, setViewTab = null }) {
               transition: 'opacity 0.25s ease'
             }}
           ></div>
+
+          {/* Localisation Google Maps officielle du MSD de Dakar (Opérationnel) */}
+          <div style={{ marginTop: '1.25rem', padding: '1rem', borderRadius: '14px', background: 'var(--bg-card-subtle)', border: '1.5px solid rgba(5, 150, 105, 0.35)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.75rem' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontWeight: 800, color: '#059669', fontSize: '0.95rem' }}>
+                <span style={{ width: '10px', height: '10px', borderRadius: '50%', background: '#10b981', animation: 'msdDakarBlink 1.5s infinite' }} />
+                Localisation officielle : Union départementale de Dakar (MSD de Dakar)
+              </div>
+              <span style={{ fontSize: '0.76rem', color: 'var(--text-sub)', fontWeight: 600 }}>
+                GPS : 14.7384648, -17.4552805 · Opérationnel
+              </span>
+            </div>
+            <div style={{ borderRadius: '12px', overflow: 'hidden', border: '1px solid var(--border-color)' }}>
+              <iframe
+                title="Localisation MSD de Dakar — Union départementale de Dakar"
+                src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3858.542036810602!2d-17.455280500000004!3d14.738464800000003!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0xec10d3a51d817e7%3A0x538ab822c6ca4a1b!2sUnion%20d%C3%A9partementale%20de%20Dakar!5e0!3m2!1sfr!2ssn!4v1795981122827!5m2!1sfr!2ssn"
+                width="100%"
+                height="260"
+                style={{ border: 0, display: 'block' }}
+                allowFullScreen=""
+                loading="lazy"
+                referrerPolicy="no-referrer-when-downgrade"
+              />
+            </div>
+          </div>
 
           {/* Route Summary Card */}
           {routeInfo && (

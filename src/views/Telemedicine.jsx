@@ -538,27 +538,34 @@ export default function Telemedicine({
   // Super Admin (localStorage « cmu-doctors-list »). Aucun praticien
   // n'est ajouté d'office — une liste vide est le résultat correct tant
   // qu'aucun médecin n'a été officiellement accrédité.
-  const [doctorsList, setDoctorsList] = useState(() => {
-    try {
-      const saved = localStorage.getItem('cmu-doctors-list');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) return parsed;
-      }
-      return [];
-    } catch (e) {
-      return [];
-    }
-  });
+  const [doctorsList, setDoctorsList] = useState([]);
 
-  // Sauvegarde automatique de la liste des médecins
+  // Chargement 100% serveur des médecins réellement accrédités (0 médecin démo en production)
   useEffect(() => {
-    try {
-      localStorage.setItem('cmu-doctors-list', JSON.stringify(doctorsList));
-    } catch (e) {
-      console.warn("Storage warning:", e);
-    }
-  }, [doctorsList]);
+    let cancelled = false;
+    fetch(`${window.API_BASE_URL || ''}/api/doctors`)
+      .then((res) => (res.ok ? res.json() : { doctors: [] }))
+      .then((data) => {
+        if (cancelled) return;
+        const rows = Array.isArray(data.doctors) ? data.doctors : [];
+        const mapped = rows.map((d) => ({
+          id: d.id,
+          name: d.full_name,
+          specialty: d.specialty || 'Médecine Générale',
+          cnom: d.cnom_number || '',
+          hospital: d.structure_name || `MSD de ${d.msd_department || 'Dakar'}`,
+          department: d.msd_department || 'Dakar',
+          phone: d.phone || '',
+          email: d.email || '',
+          available: d.is_active !== false
+        }));
+        setDoctorsList(mapped);
+      })
+      .catch(() => {
+        if (!cancelled) setDoctorsList([]);
+      });
+    return () => { cancelled = true; };
+  }, []);
 
   // Formulaire d'ajout Médecin par l'Agent de l'Union Départementale
   const [newDocName, setNewDocName] = useState('');

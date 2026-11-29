@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { apiFetch } from '../utils/api';
 import ProIcon from '../components/ProIcon';
+import MsdAccountsAndDoctorsPanel from '../components/MsdAccountsAndDoctorsPanel';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // MAINTENANCE PANEL — activer/désactiver le mode global.
@@ -1060,6 +1061,9 @@ export default function SuperAdminGovernance({ setView }) {
       {activeTab === 'maintenance' && (
         <MaintenancePanel />
       )}
+
+      {/* Gestion centralisée des comptes MSD (max 10 sous-comptes/MSD) & Médecins Télémédecine */}
+      <MsdAccountsAndDoctorsPanel agentUser={agentUser} />
 
       {/* Tab 3: Pages Inspection Navigator */}
       {activeTab === 'pages' && (

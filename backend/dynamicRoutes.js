@@ -492,4 +492,325 @@ router.put('/api/dynamic-content/:key', authenticateToken, requireRole('admin'),
   }
 });
 
+// ============================================================================
+// 5. MÉDECINS / PROFESSIONNELS DE SANTÉ (Télémédecine — 0 médecin démo en prod)
+//    - Super Admin peut créer un professionnel de santé pour n'importe quel MSD
+//    - Chaque MSD peut créer un médecin pour son propre département
+// ============================================================================
+async function ensureDoctorsTable() {
+  await query(`
+    CREATE TABLE IF NOT EXISTS doctors_registry (
+      id SERIAL PRIMARY KEY,
+      full_name VARCHAR(180) NOT NULL,
+      specialty VARCHAR(140) NOT NULL DEFAULT 'Médecine Générale',
+      cnom_number VARCHAR(80) DEFAULT '',
+      msd_department VARCHAR(120) NOT NULL DEFAULT 'Dakar',
+      structure_name VARCHAR(200) DEFAULT '',
+      phone VARCHAR(40) DEFAULT '',
+      email VARCHAR(160) UNIQUE NOT NULL,
+      password_hash VARCHAR(255) NOT NULL,
+      created_by VARCHAR(120) DEFAULT '',
+      is_active BOOLEAN DEFAULT TRUE,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
+}
+
+router.get('/api/doctors', async (req, res) => {
+  try {
+    await ensureDoctorsTable();
+    const dept = String(req.query.department || '').trim();
+    const result = dept
+      ? await query(
+          `SELECT id, full_name, specialty, cnom_number, msd_department, structure_name, phone, email, is_active, created_at
+           FROM doctors_registry
+           WHERE is_active = TRUE AND LOWER(msd_department) = LOWER($1)
+           ORDER BY created_at DESC`,
+          [dept]
+        )
+      : await query(
+          `SELECT id, full_name, specialty, cnom_number, msd_department, structure_name, phone, email, is_active, created_at
+           FROM doctors_registry
+           WHERE is_active = TRUE
+           ORDER BY created_at DESC`
+        );
+    res.json({ doctors: result.rows });
+  } catch (err) {
+    console.error('Erreur liste médecins :', err);
+    res.status(500).json({ error: 'Impossible de charger la liste des médecins.' });
+  }
+});
+
+router.post('/api/doctors', authenticateToken, requireRole('admin', 'agent'), async (req, res) => {
+  try {
+    await ensureDoctorsTable();
+    const bcrypt = require('bcrypt');
+    const { fullName, specialty, cnomNumber, msdDepartment, structureName, phone, email, password } = req.body || {};
+    if (!fullName || !email || !password) {
+      return res.status(400).json({ error: 'Nom complet, e-mail et mot de passe sont obligatoires.' });
+    }
+    if (String(password).length < 6) {
+      return res.status(400).json({ error: 'Le mot de passe doit contenir au moins 6 caractères.' });
+    }
+
+    const isSuperAdmin = String(req.user.role || '').toLowerCase().includes('super') || String(req.user.role || '').toLowerCase() === 'admin';
+    const assignedDept = isSuperAdmin
+      ? String(msdDepartment || 'Dakar').trim()
+      : String(req.user.department || req.user.msdDepartment || msdDepartment || 'Dakar').trim();
+
+    const hash = await bcrypt.hash(String(password), 10);
+    const cleanEmail = String(email).trim().toLowerCase();
+
+    const result = await query(
+      `INSERT INTO doctors_registry (full_name, specialty, cnom_number, msd_department, structure_name, phone, email, password_hash, created_by)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+       RETURNING id, full_name, specialty, cnom_number, msd_department, structure_name, phone, email, is_active, created_at`,
+      [
+        String(fullName).trim(),
+        String(specialty || 'Médecine Générale').trim(),
+        String(cnomNumber || '').trim(),
+        assignedDept,
+        String(structureName || `MSD de ${assignedDept}`).trim(),
+        String(phone || '').trim(),
+        cleanEmail,
+        hash,
+        String(req.user.username || req.user.email || 'admin')
+      ]
+    );
+
+    // Créer également l'accès de connexion dans la table agents si absente
+    await query(
+      `INSERT INTO agents (username, password_hash, full_name, role)
+       VALUES ($1, $2, $3, 'medecin')
+       ON CONFLICT (username) DO NOTHING`,
+      [cleanEmail, hash, String(fullName).trim()]
+    ).catch(() => {});
+
+    res.status(201).json({ success: true, doctor: result.rows[0] });
+  } catch (err) {
+    if (err.code === '23505') {
+      return res.status(409).json({ error: 'Un professionnel de santé utilise déjà cette adresse e-mail.' });
+    }
+    console.error('Erreur création médecin :', err);
+    res.status(500).json({ error: 'Erreur lors de la création du compte médecin.' });
+  }
+});
+
+router.delete('/api/doctors/:id', authenticateToken, requireRole('admin', 'agent'), async (req, res) => {
+  try {
+    await ensureDoctorsTable();
+    const id = parseInt(req.params.id, 10);
+    if (!Number.isFinite(id)) return res.status(400).json({ error: 'Identifiant invalide.' });
+    const del = await query('DELETE FROM doctors_registry WHERE id = $1 RETURNING email', [id]);
+    if (del.rows.length === 0) return res.status(404).json({ error: 'Médecin introuvable.' });
+    res.json({ success: true, deletedId: id });
+  } catch (err) {
+    console.error('Erreur suppression médecin :', err);
+    res.status(500).json({ error: 'Erreur lors de la suppression.' });
+  }
+});
+
+// ============================================================================
+// 6. COMPTES MSD & SOUS-COMPTES (Super Admin crée les MSD, chaque MSD max 10 sous-comptes)
+// ============================================================================
+async function ensureMsdAccountsTable() {
+  await query(`
+    CREATE TABLE IF NOT EXISTS msd_accounts (
+      id SERIAL PRIMARY KEY,
+      msd_name VARCHAR(160) NOT NULL,
+      department VARCHAR(100) NOT NULL,
+      account_type VARCHAR(30) NOT NULL DEFAULT 'msd_principal',
+      full_name VARCHAR(160) NOT NULL,
+      username VARCHAR(160) UNIQUE NOT NULL,
+      role_label VARCHAR(100) NOT NULL DEFAULT 'Agent MSD',
+      phone VARCHAR(40) DEFAULT '',
+      created_by VARCHAR(120) DEFAULT '',
+      is_active BOOLEAN DEFAULT TRUE,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
+}
+
+router.get('/api/msd-accounts', authenticateToken, requireRole('admin', 'agent'), async (req, res) => {
+  try {
+    await ensureMsdAccountsTable();
+    const isSuperAdmin = String(req.user.role || '').toLowerCase().includes('super') || String(req.user.role || '').toLowerCase() === 'admin';
+    const filterDept = String(req.query.department || '').trim();
+
+    let result;
+    if (isSuperAdmin && !filterDept) {
+      result = await query('SELECT * FROM msd_accounts ORDER BY department ASC, account_type ASC, created_at DESC');
+    } else {
+      const dept = filterDept || String(req.user.department || 'Dakar').trim();
+      result = await query(
+        'SELECT * FROM msd_accounts WHERE LOWER(department) = LOWER($1) ORDER BY account_type ASC, created_at DESC',
+        [dept]
+      );
+    }
+    res.json({ accounts: result.rows, maxSubAccountsPerMsd: 10 });
+  } catch (err) {
+    console.error('Erreur liste comptes MSD :', err);
+    res.status(500).json({ error: 'Erreur lors du chargement des comptes MSD.' });
+  }
+});
+
+router.post('/api/msd-accounts', authenticateToken, requireRole('admin', 'agent'), async (req, res) => {
+  try {
+    await ensureMsdAccountsTable();
+    const bcrypt = require('bcrypt');
+    const { msdName, department, accountType, fullName, username, password, roleLabel, phone } = req.body || {};
+    if (!department || !fullName || !username || !password) {
+      return res.status(400).json({ error: 'Département, nom complet, identifiant et mot de passe sont obligatoires.' });
+    }
+    if (String(password).length < 6) {
+      return res.status(400).json({ error: 'Le mot de passe doit contenir au moins 6 caractères.' });
+    }
+
+    const isSuperAdmin = String(req.user.role || '').toLowerCase().includes('super') || String(req.user.role || '').toLowerCase() === 'admin';
+    const resolvedType = (accountType === 'msd_principal' && isSuperAdmin) ? 'msd_principal' : 'sous_compte';
+    const cleanDept = String(department).trim();
+    const cleanUser = String(username).trim().toLowerCase();
+
+    // Règle stricte : maximum 10 sous-comptes par MSD
+    if (resolvedType === 'sous_compte') {
+      const countRes = await query(
+        `SELECT COUNT(*)::int AS total FROM msd_accounts WHERE LOWER(department) = LOWER($1) AND account_type = 'sous_compte'`,
+        [cleanDept]
+      );
+      if ((countRes.rows[0]?.total || 0) >= 10) {
+        return res.status(400).json({
+          error: `Quota atteint : le MSD de ${cleanDept} dispose déjà de 10 sous-comptes (maximum autorisé : 10).`
+        });
+      }
+    }
+
+    const hash = await bcrypt.hash(String(password), 10);
+    const created = await query(
+      `INSERT INTO msd_accounts (msd_name, department, account_type, full_name, username, role_label, phone, created_by)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+       RETURNING *`,
+      [
+        String(msdName || `MSD de ${cleanDept}`).trim(),
+        cleanDept,
+        resolvedType,
+        String(fullName).trim(),
+        cleanUser,
+        String(roleLabel || (resolvedType === 'msd_principal' ? 'Responsable MSD' : 'Sous-compte MSD')).trim(),
+        String(phone || '').trim(),
+        String(req.user.username || 'admin')
+      ]
+    );
+
+    // Synchroniser dans la table agents pour permettre la connexion immédiate
+    await query(
+      `INSERT INTO agents (username, password_hash, full_name, role)
+       VALUES ($1, $2, $3, $4)
+       ON CONFLICT (username) DO UPDATE SET password_hash = EXCLUDED.password_hash, full_name = EXCLUDED.full_name`,
+      [cleanUser, hash, String(fullName).trim(), resolvedType === 'msd_principal' ? 'Admin Régional' : 'agent']
+    ).catch(() => {});
+
+    res.status(201).json({ success: true, account: created.rows[0] });
+  } catch (err) {
+    if (err.code === '23505') {
+      return res.status(409).json({ error: 'Cet identifiant / e-mail est déjà utilisé.' });
+    }
+    console.error('Erreur création compte MSD :', err);
+    res.status(500).json({ error: 'Erreur lors de la création du compte MSD.' });
+  }
+});
+
+router.delete('/api/msd-accounts/:id', authenticateToken, requireRole('admin', 'agent'), async (req, res) => {
+  try {
+    await ensureMsdAccountsTable();
+    const id = parseInt(req.params.id, 10);
+    if (!Number.isFinite(id)) return res.status(400).json({ error: 'Identifiant invalide.' });
+    const del = await query('DELETE FROM msd_accounts WHERE id = $1 RETURNING username', [id]);
+    if (del.rows.length === 0) return res.status(404).json({ error: 'Compte introuvable.' });
+    if (del.rows[0].username) {
+      await query('DELETE FROM agents WHERE username = $1', [del.rows[0].username]).catch(() => {});
+    }
+    res.json({ success: true, deletedId: id });
+  } catch (err) {
+    console.error('Erreur suppression compte MSD :', err);
+    res.status(500).json({ error: 'Erreur lors de la suppression.' });
+  }
+});
+
+// ============================================================================
+// 7. PLAIDOYERS DES MSD (Espace RSE & Parrainage -> Autorités & Mécènes)
+// ============================================================================
+async function ensurePlaidoyersTable() {
+  await query(`
+    CREATE TABLE IF NOT EXISTS msd_plaidoyers (
+      id SERIAL PRIMARY KEY,
+      msd_name VARCHAR(160) NOT NULL DEFAULT 'MSD de Dakar',
+      title VARCHAR(220) NOT NULL,
+      recipient_name VARCHAR(180) NOT NULL,
+      recipient_type VARCHAR(60) NOT NULL DEFAULT 'autorite',
+      recipient_contact VARCHAR(160) DEFAULT '',
+      beneficiaries_target INT DEFAULT 0,
+      budget_fcfa BIGINT DEFAULT 0,
+      message TEXT NOT NULL,
+      status VARCHAR(40) NOT NULL DEFAULT 'transmis',
+      created_by VARCHAR(120) DEFAULT '',
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
+}
+
+router.get('/api/plaidoyers', async (req, res) => {
+  try {
+    await ensurePlaidoyersTable();
+    const result = await query('SELECT * FROM msd_plaidoyers ORDER BY created_at DESC LIMIT 100');
+    res.json({ plaidoyers: result.rows });
+  } catch (err) {
+    console.error('Erreur liste plaidoyers :', err);
+    res.status(500).json({ error: 'Impossible de charger les plaidoyers.' });
+  }
+});
+
+router.post('/api/plaidoyers', authenticateToken, requireRole('admin', 'agent'), async (req, res) => {
+  try {
+    await ensurePlaidoyersTable();
+    const { msdName, title, recipientName, recipientType, recipientContact, beneficiariesTarget, budgetFcfa, message } = req.body || {};
+    if (!title || !recipientName || !message) {
+      return res.status(400).json({ error: 'Objet du plaidoyer, destinataire et message sont obligatoires.' });
+    }
+    const result = await query(
+      `INSERT INTO msd_plaidoyers
+        (msd_name, title, recipient_name, recipient_type, recipient_contact, beneficiaries_target, budget_fcfa, message, status, created_by)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'transmis', $9)
+       RETURNING *`,
+      [
+        String(msdName || 'MSD de Dakar').trim(),
+        String(title).trim(),
+        String(recipientName).trim(),
+        String(recipientType || 'autorite').trim(),
+        String(recipientContact || '').trim(),
+        parseInt(beneficiariesTarget || 0, 10) || 0,
+        parseInt(budgetFcfa || 0, 10) || 0,
+        String(message).trim(),
+        String(req.user.username || 'msd')
+      ]
+    );
+    res.status(201).json({ success: true, plaidoyer: result.rows[0] });
+  } catch (err) {
+    console.error('Erreur création plaidoyer :', err);
+    res.status(500).json({ error: 'Erreur lors de la création du plaidoyer.' });
+  }
+});
+
+router.delete('/api/plaidoyers/:id', authenticateToken, requireRole('admin', 'agent'), async (req, res) => {
+  try {
+    await ensurePlaidoyersTable();
+    const id = parseInt(req.params.id, 10);
+    if (!Number.isFinite(id)) return res.status(400).json({ error: 'Identifiant invalide.' });
+    await query('DELETE FROM msd_plaidoyers WHERE id = $1', [id]);
+    res.json({ success: true, deletedId: id });
+  } catch (err) {
+    console.error('Erreur suppression plaidoyer :', err);
+    res.status(500).json({ error: 'Erreur lors de la suppression du plaidoyer.' });
+  }
+});
+
 module.exports = router;

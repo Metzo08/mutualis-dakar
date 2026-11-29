@@ -2561,43 +2561,71 @@ export default function MaternalHealth({ citizenUser = null, agentUser = null, p
                 </table>
               </div>
 
-              {/* Pagination Registre Spécialités & Pathologies */}
-              <div className="d-flex align-items-center justify-content-between p-3.5 border-top" style={{ borderColor: 'var(--border-color)', flexWrap: 'wrap', gap: '1rem', background: 'var(--bg-card-subtle)' }}>
-                <span style={{ fontSize: '0.85rem', color: 'var(--text-sub)' }}>
-                  Affichage de <strong>1</strong> à <strong>{Math.min(10, maternalRegistry.length)}</strong> sur <strong>{maternalRegistry.length}</strong> dossiers médicaux réellement enregistrés (Page {registryPage} sur {Math.max(1, Math.ceil(maternalRegistry.length / 10))})
-                </span>
-                <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center', flexWrap: 'wrap' }}>
-                  <button
-                    type="button"
-                    className="btn btn-sm btn-outline-secondary hover-lift"
-                    disabled={registryPage === 1}
-                    onClick={() => setRegistryPage(prev => Math.max(1, prev - 1))}
-                    style={{ borderRadius: '10px', padding: '0.35rem 0.85rem' }}
-                  >
-                    ◀ précédent
-                  </button>
-                  {[1, 2, 3, 4, 5, '...', 145].map((p, pIdx) => (
-                    <button
-                      key={pIdx}
-                      type="button"
-                      className={`btn btn-sm hover-lift ${registryPage === p ? 'btn-success text-white' : 'btn-outline-secondary'}`}
-                      onClick={() => typeof p === 'number' && setRegistryPage(p)}
-                      style={{ borderRadius: '10px', minWidth: '36px', fontWeight: registryPage === p ? '800' : 'normal' }}
-                    >
-                      {p}
-                    </button>
-                  ))}
-                  <button
-                    type="button"
-                    className="btn btn-sm btn-outline-secondary hover-lift"
-                    disabled={registryPage === 145}
-                    onClick={() => setRegistryPage(prev => Math.min(145, prev + 1))}
-                    style={{ borderRadius: '10px', padding: '0.35rem 0.85rem' }}
-                  >
-                    Suivant <ProIcon name="play" />
-                  </button>
-                </div>
-              </div>
+              {/* Pagination Registre Spécialités & Pathologies — 100% dynamique */}
+              {(() => {
+                const totalDocs = maternalRegistry.length;
+                const totalPages = Math.max(1, Math.ceil(totalDocs / 10));
+                const currentPage = Math.min(registryPage, totalPages);
+                const startItem = totalDocs === 0 ? 0 : (currentPage - 1) * 10 + 1;
+                const endItem = Math.min(currentPage * 10, totalDocs);
+                const pageNumbers = [];
+                if (totalPages <= 7) {
+                  for (let i = 1; i <= totalPages; i++) pageNumbers.push(i);
+                } else {
+                  pageNumbers.push(1);
+                  if (currentPage > 3) pageNumbers.push('...');
+                  for (let i = Math.max(2, currentPage - 1); i <= Math.min(totalPages - 1, currentPage + 1); i++) {
+                    pageNumbers.push(i);
+                  }
+                  if (currentPage < totalPages - 2) pageNumbers.push('...');
+                  pageNumbers.push(totalPages);
+                }
+                return (
+                  <div className="d-flex align-items-center justify-content-between p-3.5 border-top" style={{ borderColor: 'var(--border-color)', flexWrap: 'wrap', gap: '1rem', background: 'var(--bg-card-subtle)' }}>
+                    <span style={{ fontSize: '0.85rem', color: 'var(--text-sub)' }}>
+                      {totalDocs === 0 ? (
+                        <>Aucun dossier médical enregistré pour le moment (<strong>0</strong> dossier).</>
+                      ) : (
+                        <>Affichage de <strong>{startItem}</strong> à <strong>{endItem}</strong> sur <strong>{totalDocs}</strong> dossiers médicaux réellement enregistrés (Page {currentPage} sur {totalPages})</>
+                      )}
+                    </span>
+                    {totalPages > 1 && (
+                      <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-outline-secondary hover-lift"
+                          disabled={currentPage <= 1}
+                          onClick={() => setRegistryPage(prev => Math.max(1, prev - 1))}
+                          style={{ borderRadius: '10px', padding: '0.35rem 0.85rem' }}
+                        >
+                          ◀ Précédent
+                        </button>
+                        {pageNumbers.map((p, pIdx) => (
+                          <button
+                            key={pIdx}
+                            type="button"
+                            disabled={p === '...'}
+                            className={`btn btn-sm hover-lift ${currentPage === p ? 'btn-success text-white' : 'btn-outline-secondary'}`}
+                            onClick={() => typeof p === 'number' && setRegistryPage(p)}
+                            style={{ borderRadius: '10px', minWidth: '36px', fontWeight: currentPage === p ? '800' : 'normal' }}
+                          >
+                            {p}
+                          </button>
+                        ))}
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-outline-secondary hover-lift"
+                          disabled={currentPage >= totalPages}
+                          onClick={() => setRegistryPage(prev => Math.min(totalPages, prev + 1))}
+                          style={{ borderRadius: '10px', padding: '0.35rem 0.85rem' }}
+                        >
+                          Suivant <ProIcon name="play" />
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
             </div>
           </div>
         )}
