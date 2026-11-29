@@ -375,10 +375,21 @@ export default function CardStudio({ lang = 'fr', setView = null }) {
     return () => clearInterval(timer);
   }, []);
 
-  // Mode de cible pour le QR Code (IP local Wi-Fi pour redirection directe mobile, HTTPS officiel/public, ou Code CSU brut)
-  const [qrTargetMode, setQrTargetMode] = useState('WIFI_IP'); // 'WIFI_IP' par défaut : ouvre immédiatement la page web de l'assuré au scan !
+  // Mode de cible pour le QR Code : HTTPS public par défaut dès qu'on est en production (senmutuelles.cloud / senmutuelles.sn),
+  // et IP Wi-Fi locale uniquement en développement local (localhost / LAN).
+  const isPublicDomain = typeof window !== 'undefined' &&
+    window.location.hostname !== 'localhost' &&
+    window.location.hostname !== '127.0.0.1' &&
+    !isValidLanIp(window.location.hostname);
+
+  const [qrTargetMode, setQrTargetMode] = useState(() => (isPublicDomain ? 'HTTPS' : 'WIFI_IP'));
   const [customPublicUrl, setCustomPublicUrl] = useState(() => {
-    return (typeof window !== 'undefined' && localStorage.getItem('cmu-public-url')) || '';
+    if (typeof window !== 'undefined') {
+      const saved = localStorage.getItem('cmu-public-url');
+      if (saved) return saved;
+      if (isPublicDomain) return window.location.origin;
+    }
+    return '';
   });
   const [customWifiIp, setCustomWifiIp] = useState(() => {
     const cached = typeof window !== 'undefined' ? localStorage.getItem('cmu-wifi-ip') : null;
@@ -1641,7 +1652,10 @@ const safeProgram = CARD_PROGRAMS[nextProgram] ? nextProgram : 'CLASSIC';
     let verifyUrl = `${origin}/#/verify/${cardData.cmuNumber}?${academicQrData.toString()}`;
 
     if (qrTargetMode === 'HTTPS') {
-      const publicBase = (customPublicUrl || (typeof window !== 'undefined' ? localStorage.getItem('cmu-public-url') : '') || 'https://senmutuelles.sn').replace(/\/$/, '');
+      const defaultPublicOrigin = (typeof window !== 'undefined' && window.location.protocol === 'https:')
+        ? window.location.origin
+        : 'https://senmutuelles.cloud';
+      const publicBase = (customPublicUrl || (typeof window !== 'undefined' ? localStorage.getItem('cmu-public-url') : '') || defaultPublicOrigin).replace(/\/$/, '');
       verifyUrl = `${publicBase}/#/verify/${cardData.cmuNumber}?${academicQrData.toString()}`;
     } else if (qrTargetMode === 'WIFI_IP') {
       if (customWifiIp) localStorage.setItem('cmu-wifi-ip', customWifiIp);
