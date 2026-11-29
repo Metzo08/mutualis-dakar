@@ -3391,7 +3391,7 @@ const safeProgram = CARD_PROGRAMS[nextProgram] ? nextProgram : 'CLASSIC';
                   <ProIcon name="id-card" size={17} /> Sélectionner la carte individuelle à générer
                 </label>
                 <span className="badge" style={{ background: '#059669', color: '#fff', fontSize: '0.72rem', fontWeight: 700, borderRadius: '999px', padding: '0.25rem 0.65rem' }}>
-                  {1 + (majorDependents ? majorDependents.length : 0)} carte(s) disponible(s)
+                  {1 + (currentMember?.dependents || []).filter((d) => d.isMajor).length} carte(s) disponible(s)
                 </span>
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '0.65rem' }}>
@@ -3414,7 +3414,7 @@ const safeProgram = CARD_PROGRAMS[nextProgram] ? nextProgram : 'CLASSIC';
                   <div>Titulaire : {currentMember.firstName} {currentMember.lastName}</div>
                   <div style={{ fontSize: '0.73rem', opacity: 0.88, fontFamily: 'monospace', marginTop: '2px' }}>{currentMember.cmuNumber}</div>
                 </button>
-                {(majorDependents || []).map((dep, idx) => (
+                {(currentMember?.dependents || []).filter((d) => d.isMajor).map((dep, idx) => (
                   <button
                     key={`top-major-${idx}`}
                     type="button"

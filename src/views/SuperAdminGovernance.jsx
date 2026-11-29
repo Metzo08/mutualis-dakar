@@ -164,7 +164,14 @@ function MaintenancePanel() {
   );
 }
 
-export default function SuperAdminGovernance({ setView }) {
+export default function SuperAdminGovernance({ setView, agentUser: propAgentUser }) {
+  const agentUser = propAgentUser || (() => {
+    try {
+      return JSON.parse(localStorage.getItem('cmu-agent-user') || 'null');
+    } catch {
+      return null;
+    }
+  })();
   const [activeTab, setActiveTab] = useState('stats'); // 'stats', 'users', 'requests', 'communications', 'pages'
   const [searchTerm, setSearchTerm] = useState('');
   const [roleFilter, setRoleFilter] = useState('all');

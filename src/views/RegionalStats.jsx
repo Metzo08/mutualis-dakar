@@ -21,10 +21,31 @@ import ProIcon from '../components/ProIcon';
  *  régional rempli de projections inventées conduit directement à
  *  une erreur d'implantation des mutuelles.
  */
+const resolveMemberUnion = (m) => {
+  if (!m) return DEPARTMENTAL_UNIONS[0];
+  if (m.departmentUnionId) {
+    const exact = DEPARTMENTAL_UNIONS.find((u) => u.id === m.departmentUnionId);
+    if (exact) return exact;
+  }
+  const code = String(m.cmuNumber || m.cmu_number || '').toUpperCase();
+  const label = `${m.mutuelleName || m.mutuelle_name || m.mutuelleOrigine || ''} ${m.address || ''} ${m.commune || ''}`.toLowerCase();
+
+  if (code.startsWith('PIK') || code.startsWith('PKN') || label.includes('pikine')) return DEPARTMENTAL_UNIONS.find((u) => u.id === 'PKN') || DEPARTMENTAL_UNIONS[0];
+  if (code.startsWith('GUED') || code.startsWith('GDW') || label.includes('guédiawaye') || label.includes('guediawaye')) return DEPARTMENTAL_UNIONS.find((u) => u.id === 'GDW') || DEPARTMENTAL_UNIONS[0];
+  if (code.startsWith('RUF') || code.startsWith('RFS') || label.includes('rufisque')) return DEPARTMENTAL_UNIONS.find((u) => u.id === 'RFS') || DEPARTMENTAL_UNIONS[0];
+  if (code.startsWith('THI') || code.startsWith('THS') || label.includes('thiès') || label.includes('thies')) return DEPARTMENTAL_UNIONS.find((u) => u.id === 'THS') || DEPARTMENTAL_UNIONS[0];
+  if (code.startsWith('MBR') || label.includes('mbour')) return DEPARTMENTAL_UNIONS.find((u) => u.id === 'MBR') || DEPARTMENTAL_UNIONS[0];
+  if (code.startsWith('STL') || label.includes('saint-louis')) return DEPARTMENTAL_UNIONS.find((u) => u.id === 'STL') || DEPARTMENTAL_UNIONS[0];
+  if (code.startsWith('KLC') || code.startsWith('KLK') || label.includes('kaolack')) return DEPARTMENTAL_UNIONS.find((u) => u.id === 'KLC') || DEPARTMENTAL_UNIONS[0];
+  if (code.startsWith('ZIG') || code.startsWith('ZGC') || label.includes('ziguinchor')) return DEPARTMENTAL_UNIONS.find((u) => u.id === 'ZGC') || DEPARTMENTAL_UNIONS[0];
+  if (code.startsWith('DBL') || code.startsWith('DRB') || code.startsWith('MBK') || label.includes('diourbel') || label.includes('mbacké') || label.includes('touba')) return DEPARTMENTAL_UNIONS.find((u) => u.id === 'DRB') || DEPARTMENTAL_UNIONS[0];
+  return DEPARTMENTAL_UNIONS[0]; // MSD de Dakar par défaut
+};
+
 const buildRegionalData = (members) => {
   const byUnion = new Map();
   members.forEach((m) => {
-    const union = DEPARTMENTAL_UNIONS.find((u) => u.id === m.departmentUnionId);
+    const union = resolveMemberUnion(m);
     if (!union) return;
     const key = union.id;
     if (!byUnion.has(key)) {
@@ -40,7 +61,7 @@ const buildRegionalData = (members) => {
     }
     const entry = byUnion.get(key);
     entry.beneficiaries += 1;
-    if (['active', 'actif'].includes(String(m.status).toLowerCase())) entry.active += 1;
+    if (['active', 'actif'].includes(String(m.status || 'active').toLowerCase())) entry.active += 1;
   });
 
   const regions = Array.from(byUnion.values());
@@ -54,11 +75,13 @@ const buildRegionalData = (members) => {
 const buildMutuellesData = (members) => {
   const byUnion = new Map();
   members.forEach((m) => {
-    const union = DEPARTMENTAL_UNIONS.find((u) => u.id === m.departmentUnionId);
+    const union = resolveMemberUnion(m);
     if (!union) return;
-    if (!byUnion.has(union.id)) {
-      byUnion.set(union.id, {
-        name: union.name,
+    const mutName = String(m.mutuelleName || m.mutuelle_name || m.mutuelleOrigine || union.name).trim();
+    const key = `${union.id}::${mutName.toLowerCase()}`;
+    if (!byUnion.has(key)) {
+      byUnion.set(key, {
+        name: mutName,
         region: union.region,
         zone: union.region === 'Dakar' ? 'dakar' : 'national',
         departement: union.name.replace('Mutuelle de Santé Départementale de ', ''),
@@ -67,7 +90,7 @@ const buildMutuellesData = (members) => {
         reimbursed: 0
       });
     }
-    byUnion.get(union.id).beneficiaries += 1;
+    byUnion.get(key).beneficiaries += 1;
   });
   return Array.from(byUnion.values());
 };
@@ -75,20 +98,23 @@ const buildMutuellesData = (members) => {
 const buildCommunesData = (members) => {
   const byCommune = new Map();
   members.forEach((m) => {
-    const commune = (m.commune || '').trim();
+    const union = resolveMemberUnion(m);
+    const rawAddr = String(m.commune || m.address || '').trim();
+    const commune = rawAddr ? rawAddr.split(',')[0].trim() : union.name.replace('Mutuelle de Santé Départementale de ', '');
     if (!commune) return;
-    if (!byCommune.has(commune)) {
-      byCommune.set(commune, {
+    const key = commune.toLowerCase();
+    if (!byCommune.has(key)) {
+      byCommune.set(key, {
         commune,
-        region: (DEPARTMENTAL_UNIONS.find((u) => u.id === m.departmentUnionId) || {}).region || '—',
-        zone: 'national',
-        departement: '—',
+        region: union.region || 'Dakar',
+        zone: union.region === 'Dakar' ? 'dakar' : 'national',
+        departement: union.name.replace('Mutuelle de Santé Départementale de ', ''),
         beneficiaries: 0,
         mutuelles: 1,
         taux: 0
       });
     }
-    byCommune.get(commune).beneficiaries += 1;
+    byCommune.get(key).beneficiaries += 1;
   });
   const list = Array.from(byCommune.values());
   list.forEach((c) => {
@@ -123,8 +149,22 @@ export default function RegionalStats({ lang }) {
       .then(({ syncBeneficiariesFromServer, getLiveMembers }) =>
         syncBeneficiariesFromServer().then(() => getLiveMembers())
       )
-      .then((synced) => {
-        if (!cancelled) setRealMembers(synced);
+      .then(async (synced) => {
+        if (cancelled) return;
+        if (Array.isArray(synced) && synced.length > 0) {
+          setRealMembers(synced);
+          return;
+        }
+        // Repli direct API serveur si le cache local est encore vide
+        const token = localStorage.getItem('cmu-token') || '';
+        const res = await fetch(`${window.API_BASE_URL || ''}/api/beneficiaries?limit=5000`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {}
+        }).catch(() => null);
+        if (res && res.ok) {
+          const payload = await res.json().catch(() => ({}));
+          const rows = Array.isArray(payload) ? payload : (payload.data || payload.beneficiaries || []);
+          if (!cancelled && rows.length > 0) setRealMembers(rows);
+        }
       })
       .catch(() => {
         if (!cancelled) setRealMembers(getStoredMembers());
