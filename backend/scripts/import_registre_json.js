@@ -8,6 +8,7 @@ const path = require('path');
 const { Pool } = require('pg');
 
 const jsonPath = process.argv[2] || path.join(__dirname, '..', 'data', 'backups', 'registre-2026-10-02T16-59-31.json');
+const replaceMode = process.argv.includes('--replace');
 
 if (!fs.existsSync(jsonPath)) {
   console.error('Fichier JSON introuvable :', jsonPath);
@@ -40,8 +41,14 @@ async function run() {
     )
   `);
 
-  // 2. Supprimer les 2 comptes de démonstration du seed initial (Modou Diop / Awa Ndiaye)
-  await pool.query(`DELETE FROM beneficiaries WHERE cmu_number IN ('SN-DK-MED-8472', 'SN-DK-PIK-9021')`).catch(() => {});
+  // 2. Mode remplacement complet (--replace) : vide les anciennes données avant d'importer le registre exact
+  if (replaceMode) {
+    console.log('Mode --replace activé : nettoyage de la table beneficiaries & aliases avant import exact...');
+    await pool.query('TRUNCATE TABLE beneficiaries RESTART IDENTITY CASCADE');
+    await pool.query('TRUNCATE TABLE beneficiary_code_aliases RESTART IDENTITY').catch(() => {});
+  } else {
+    await pool.query(`DELETE FROM beneficiaries WHERE cmu_number IN ('SN-DK-MED-8472', 'SN-DK-PIK-9021')`).catch(() => {});
+  }
 
   // 2b. S'assurer qu'un index unique existe sur cmu_number pour l'UPSERT idempotent
   await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS idx_beneficiaries_cmu_number_uniq ON beneficiaries (cmu_number)`).catch(() => {});
@@ -55,7 +62,7 @@ async function run() {
     if (!cmu) continue;
     const firstName = String(b.first_name || b.firstName || 'Assuré').trim();
     const lastName = String(b.last_name || b.lastName || '').trim();
-    const birthDate = b.birth_date || b.birthDate || null;
+    const birthDate = b.birth_date || b.birthDate || '1990-01-01';
     const phone = String(b.phone || '').trim();
     const email = String(b.email || '').trim();
     const address = String(b.address || '').trim();
