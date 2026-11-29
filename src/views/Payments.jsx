@@ -143,19 +143,31 @@ export default function Payments({
     return null;
   }, [selectedMemberId, citizenUser]);
 
+  // Isolation stricte assuré : en mode citoyen, activeMember provient EXCLUSIVEMENT
+  // de citizenUser (jamais d'une recherche par nom dans le cache local ou d'un autre dossier).
   const activeMember = React.useMemo(() => {
+    if (!isAgentOrAdmin) {
+      if (citizenUser && (citizenUser.firstName || citizenUser.lastName || citizenUser.cmuNumber)) {
+        const cmuNorm = String(citizenUser.cmuNumber || citizenUser.cmuId || '').trim().toUpperCase();
+        const matchingScanned =
+          scannedCardFallback &&
+          cmuNorm &&
+          String(scannedCardFallback.cmuNumber || '').trim().toUpperCase() === cmuNorm
+            ? scannedCardFallback
+            : null;
+        return {
+          ...(matchingScanned || {}),
+          ...citizenUser,
+          id: citizenUser.id || citizenUser.cmuNumber || 'citizen-active',
+          cmuNumber: citizenUser.cmuNumber || citizenUser.cmuId || '',
+          phone: citizenUser.phone || matchingScanned?.phone || '',
+          dependents: citizenUser.dependents || citizenUser.familyMembers || matchingScanned?.dependents || matchingScanned?.familyMembers || []
+        };
+      }
+      return null;
+    }
     const fromStore = allMembers.find(m => m.id === selectedMemberId);
     if (fromStore) return fromStore;
-    if (citizenUser && (citizenUser.firstName || citizenUser.lastName || citizenUser.cmuNumber)) {
-      return {
-        ...scannedCardFallback,
-        ...citizenUser,
-        id: citizenUser.id || citizenUser.cmuNumber || 'citizen-active',
-        cmuNumber: citizenUser.cmuNumber || citizenUser.cmuId || scannedCardFallback?.cmuNumber || '',
-        phone: citizenUser.phone || scannedCardFallback?.phone || '',
-        dependents: citizenUser.dependents || citizenUser.familyMembers || scannedCardFallback?.dependents || scannedCardFallback?.familyMembers || []
-      };
-    }
     if (scannedCardFallback) {
       return {
         ...scannedCardFallback,
@@ -164,7 +176,7 @@ export default function Payments({
       };
     }
     return allMembers[0] || null;
-  }, [allMembers, selectedMemberId, citizenUser, scannedCardFallback]);
+  }, [isAgentOrAdmin, allMembers, selectedMemberId, citizenUser, scannedCardFallback]);
 
   // Liste des membres du foyer (Titulaire + Ayants droit) avec mise en forme propre des noms
   //
@@ -188,7 +200,7 @@ export default function Payments({
       coverage: '80% Tiers-payant'
     };
 
-    const resolvedMinors = resolveMinorDependents(allMembers, activeMember);
+    const resolvedMinors = isAgentOrAdmin ? resolveMinorDependents(allMembers, activeMember) : [];
     const directFamily = Array.isArray(activeMember.familyMembers) && activeMember.familyMembers.length > 0
       ? activeMember.familyMembers
       : (Array.isArray(activeMember.dependents) ? activeMember.dependents : []);
@@ -483,7 +495,45 @@ export default function Payments({
     });
   };
 
-  const formattedHeadName = formatProperCase(`${activeMember?.firstName} ${activeMember?.lastName}`);
+  const formattedHeadName = formatProperCase(`${activeMember?.firstName || ''} ${activeMember?.lastName || ''}`);
+
+  // En mode citoyen sans session assurée active : interdiction absolue d'afficher
+  // les cotisations d'un autre bénéficiaire — on invite à se connecter.
+  if (!isAgentOrAdmin && !activeMember) {
+    return (
+      <div className="payments-view fade-in-up" style={{ maxWidth: '560px', margin: '2rem auto', padding: '1rem' }}>
+        <div className="glass-card p-4 text-center" style={{ borderRadius: '20px', border: '1px solid var(--border-color)' }}>
+          <div style={{ fontSize: '2.5rem', marginBottom: '0.75rem' }}>
+            <ProIcon name="lock" color="#059669" />
+          </div>
+          <h3 style={{ fontWeight: 800, color: 'var(--text-main)', marginBottom: '0.5rem' }}>
+            Accès réservé à votre espace assuré
+          </h3>
+          <p style={{ color: 'var(--text-sub)', fontSize: '0.9rem', marginBottom: '1.25rem' }}>
+            Pour protéger vos données personnelles, connectez-vous avec votre code CMU ou scannez et déverrouillez votre carte avant d'accéder à vos cotisations et paiements.
+          </p>
+          <div className="d-flex justify-content-center gap-2 flex-wrap">
+            <button
+              type="button"
+              className="btn-primary-gradient"
+              style={{ padding: '0.65rem 1.35rem', borderRadius: '12px', fontWeight: 800 }}
+              onClick={() => setView && setView('login')}
+            >
+              Se connecter à mon espace
+            </button>
+            <button
+              type="button"
+              className="btn btn-outline-success"
+              style={{ padding: '0.65rem 1.2rem', borderRadius: '12px', fontWeight: 700 }}
+              onClick={() => setView && setView('verify')}
+            >
+              Ouvrir Ma carte
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="payments-view fade-in-up" style={{ paddingBottom: '5rem' }}>

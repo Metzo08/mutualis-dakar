@@ -120,6 +120,16 @@ export default function Header({
     localStorage.removeItem('cmu-partner-user');
     localStorage.removeItem('cmu-partner-token');
     localStorage.removeItem('cmu-portal-mode');
+    localStorage.removeItem('cmu-last-verified-card');
+    localStorage.removeItem('cmu-active-insured');
+    localStorage.removeItem('cmu-active-insured-id');
+    localStorage.removeItem('cmu-active-insured-cmu');
+    localStorage.removeItem('cmu-pending-renewal');
+    try {
+      Object.keys(sessionStorage).forEach((k) => {
+        if (k.startsWith('cmu-unlocked-')) sessionStorage.removeItem(k);
+      });
+    } catch {}
     cacheSet('citizenUser', null).catch(() => {});
     setCitizenUser(null);
     setAgentUser(null);

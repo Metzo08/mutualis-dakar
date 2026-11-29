@@ -4786,10 +4786,9 @@ const safeProgram = CARD_PROGRAMS[nextProgram] ? nextProgram : 'CLASSIC';
               className="btn-primary-gradient d-flex align-items-center gap-2"
               style={{ padding: '0.6rem 1.05rem', fontSize: '0.84rem', fontWeight: 800, borderRadius: '10px' }}
               onClick={() => handleDownloadPng('BOTH')}
-              disabled={isExporting}
             >
               <ProIcon name="image" color="#ffffff" />
-              {isExporting ? 'Export en cours…' : 'Télécharger Recto + Verso (PNG HD)'}
+              Télécharger Recto + Verso (PNG HD)
             </button>
             <button
               type="button"
@@ -4804,17 +4803,15 @@ const safeProgram = CARD_PROGRAMS[nextProgram] ? nextProgram : 'CLASSIC';
                 border: 'none',
               }}
               onClick={() => handlePrintPdf(null)}
-              disabled={isExporting}
             >
               <ProIcon name="file" color="#ffffff" />
-              {isExporting ? 'Génération PDF…' : 'Télécharger Recto + Verso (PDF CNI)'}
+              Télécharger Recto + Verso (PDF CNI)
             </button>
             <button
               type="button"
               className="btn btn-outline-success btn-sm d-flex align-items-center gap-1"
               style={{ padding: '0.5rem 0.85rem', fontSize: '0.8rem', fontWeight: 700, borderRadius: '10px' }}
               onClick={() => handleDownloadPng('RECTO')}
-              disabled={isExporting}
             >
               Recto seul (PNG)
             </button>
@@ -4823,7 +4820,6 @@ const safeProgram = CARD_PROGRAMS[nextProgram] ? nextProgram : 'CLASSIC';
               className="btn btn-outline-success btn-sm d-flex align-items-center gap-1"
               style={{ padding: '0.5rem 0.85rem', fontSize: '0.8rem', fontWeight: 700, borderRadius: '10px' }}
               onClick={() => handleDownloadPng('VERSO')}
-              disabled={isExporting}
             >
               Verso seul (PNG)
             </button>
@@ -4832,7 +4828,6 @@ const safeProgram = CARD_PROGRAMS[nextProgram] ? nextProgram : 'CLASSIC';
               className="btn btn-outline-primary btn-sm d-flex align-items-center gap-1"
               style={{ padding: '0.5rem 0.85rem', fontSize: '0.8rem', fontWeight: 700, borderRadius: '10px' }}
               onClick={() => handlePrintPdf('RECTO')}
-              disabled={isExporting}
             >
               Recto (PDF)
             </button>
@@ -4841,7 +4836,6 @@ const safeProgram = CARD_PROGRAMS[nextProgram] ? nextProgram : 'CLASSIC';
               className="btn btn-outline-primary btn-sm d-flex align-items-center gap-1"
               style={{ padding: '0.5rem 0.85rem', fontSize: '0.8rem', fontWeight: 700, borderRadius: '10px' }}
               onClick={() => handlePrintPdf('VERSO')}
-              disabled={isExporting}
             >
               Verso (PDF)
             </button>

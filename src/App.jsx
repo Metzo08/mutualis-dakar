@@ -495,6 +495,110 @@ export default function App() {
     }
   }, [citizenUser]);
 
+  // Vérification temps réel du citoyen en session contre PostgreSQL :
+  // garantit que l'assuré voit toujours ses données actuelles (photo, code CMU, mutuelle)
+  // et purge automatiquement toute ancienne fiche obsolète ou supprimée du cache mobile.
+  useEffect(() => {
+    const cmu = String(citizenUser?.cmuNumber || '').trim();
+    if (!cmu || isOffline) return;
+    let cancelled = false;
+    const apiBase = window.API_BASE_URL || '';
+    fetch(`${apiBase}/api/cmu-card/${encodeURIComponent(cmu)}`)
+      .then(async (res) => {
+        if (cancelled) return;
+        if (res.status === 404) {
+          localStorage.removeItem('cmu-citizen-user');
+          localStorage.removeItem('cmu-token');
+          localStorage.removeItem('cmu-last-verified-card');
+          localStorage.removeItem('cmu-active-insured');
+          localStorage.removeItem('cmu-active-insured-id');
+          localStorage.removeItem('cmu-active-insured-cmu');
+          setCitizenUser(null);
+          return;
+        }
+        if (!res.ok) return;
+        const fresh = await res.json();
+        if (cancelled) return;
+        if (fresh && fresh.valid === false) {
+          localStorage.removeItem('cmu-citizen-user');
+          localStorage.removeItem('cmu-token');
+          localStorage.removeItem('cmu-last-verified-card');
+          localStorage.removeItem('cmu-active-insured');
+          setCitizenUser(null);
+          return;
+        }
+        if (fresh && fresh.cmuNumber) {
+          const nextPhoto = fresh.photoUrl || null;
+          const changed =
+            fresh.cmuNumber !== citizenUser.cmuNumber ||
+            (fresh.firstName || '') !== (citizenUser.firstName || '') ||
+            (fresh.lastName || '') !== (citizenUser.lastName || '') ||
+            (fresh.phone || '') !== (citizenUser.phone || '') ||
+            nextPhoto !== (citizenUser.photoUrl || null) ||
+            (fresh.status || 'active') !== (citizenUser.status || 'active');
+          if (changed) {
+            setCitizenUser({
+              ...citizenUser,
+              id: fresh.id || citizenUser.id || fresh.cmuNumber,
+              cmuNumber: fresh.cmuNumber,
+              firstName: fresh.firstName || '',
+              lastName: fresh.lastName || '',
+              phone: fresh.phone || '',
+              birthDate: fresh.birthDate || '',
+              birthPlace: fresh.birthPlace || '',
+              address: fresh.address || '',
+              mutuelleName: fresh.mutuelleName || citizenUser.mutuelleName || 'MSD Dakar',
+              packageType: fresh.packageType || citizenUser.packageType || 'individuel',
+              status: fresh.status || 'active',
+              photoUrl: nextPhoto,
+              bloodGroup: fresh.bloodGroup || '',
+              familyMembers: fresh.familyMembers || fresh.dependents || citizenUser.familyMembers || [],
+              role: 'citizen',
+            });
+          }
+        }
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [citizenUser?.cmuNumber, isOffline]);
+
+  // Déconnexion globale accessible depuis la barre supérieure (mobile & desktop)
+  const handleTopbarLogout = () => {
+    const refreshToken = localStorage.getItem('cmu-refresh-token');
+    fetch(`${window.API_BASE_URL || ''}/api/auth/logout`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refreshToken })
+    }).catch(() => {});
+    [
+      'cmu-token',
+      'cmu-refresh-token',
+      'cmu-citizen-user',
+      'cmu-agent-user',
+      'cmu-partner-user',
+      'cmu-partner-token',
+      'cmu-portal-mode',
+      'cmu-last-verified-card',
+      'cmu-active-insured',
+      'cmu-active-insured-id',
+      'cmu-active-insured-cmu',
+      'cmu-pending-renewal',
+    ].forEach((k) => {
+      try { localStorage.removeItem(k); } catch {}
+    });
+    try {
+      Object.keys(sessionStorage).forEach((k) => {
+        if (k.startsWith('cmu-unlocked-')) sessionStorage.removeItem(k);
+      });
+    } catch {}
+    cacheSet('citizenUser', null).catch(() => {});
+    setCitizenUser(null);
+    setAgentUser(null);
+    setPartnerUser(null);
+    setPortalMode('citizen');
+    setView('login');
+  };
+
   // Restore citizenUser from cache if offline and not logged in
   useEffect(() => {
     if (!citizenUser && isOffline) {
@@ -1230,6 +1334,56 @@ export default function App() {
               <span className="badge badge-success topbar-user-badge" style={{ fontSize: '0.75rem', fontWeight: 'bold', backgroundColor: 'rgba(59, 130, 246, 0.15)', color: 'var(--primary)', whiteSpace: 'nowrap' }}>
                 <ProIcon name="briefcase" /> {agentUser.firstName} {agentUser.lastName} (Agent)
               </span>
+            )}
+
+            {/* Bouton Connexion / Déconnexion toujours visible (Mobile & Desktop) */}
+            {(citizenUser || agentUser || partnerUser) ? (
+              <button
+                type="button"
+                onClick={handleTopbarLogout}
+                title={lang === 'fr' ? 'Se déconnecter' : 'Genn'}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.3rem',
+                  padding: '0.34rem 0.7rem',
+                  borderRadius: '999px',
+                  border: '1px solid rgba(239, 68, 68, 0.45)',
+                  background: 'rgba(239, 68, 68, 0.12)',
+                  color: '#ef4444',
+                  fontSize: '0.74rem',
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                <ProIcon name="logout" color="#ef4444" size={14} />
+                <span>{lang === 'fr' ? 'Déconnexion' : 'Genn'}</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setView('login')}
+                title={lang === 'fr' ? 'Se connecter à mon espace' : 'Duggu'}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.3rem',
+                  padding: '0.36rem 0.78rem',
+                  borderRadius: '999px',
+                  border: 'none',
+                  background: 'linear-gradient(135deg, #059669, #10b981)',
+                  color: '#ffffff',
+                  fontSize: '0.74rem',
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                  whiteSpace: 'nowrap',
+                  boxShadow: '0 2px 8px rgba(5, 150, 105, 0.28)',
+                }}
+              >
+                <ProIcon name="lock" color="#ffffff" size={13} />
+                <span>{lang === 'fr' ? 'Connexion' : 'Duggu'}</span>
+              </button>
             )}
 
             {/* Offline Indicator */}

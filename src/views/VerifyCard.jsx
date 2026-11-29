@@ -567,39 +567,59 @@ export default function VerifyCard({ setView = null, citizenUser = null, setCiti
     };
   }, [showAdModal]);
 
-  // Sauvegarde instantanée de la carte vérifiée pour la synchronisation automatique avec le module de paiement
+  // Isolation stricte assuré : si une autre carte est scannée, on ne conserve jamais
+  // l'ancienne session citoyenne dans Accueil ou Paiement.
   useEffect(() => {
     if (result && result.valid !== false) {
       try {
-        localStorage.setItem('cmu-last-verified-card', JSON.stringify(result));
-        localStorage.setItem('cmu-active-insured', JSON.stringify(result));
-        if (result.id) {
-          localStorage.setItem('cmu-active-insured-id', result.id);
-        } else if (result.cmuNumber) {
-          localStorage.setItem('cmu-active-insured-cmu', result.cmuNumber);
-        }
-        // Connecter automatiquement l'assuré uniquement une fois son code d'accès validé
         const hasStaffSession = Boolean(localStorage.getItem('cmu-agent-user') || localStorage.getItem('cmu-partner-user'));
         const alreadyUnlocked = sessionStorage.getItem(`cmu-unlocked-${result.cmuNumber}`) === '1';
-        if (!hasStaffSession && alreadyUnlocked && typeof setCitizenUser === 'function') {
-          const currentCmu = citizenUser?.cmuNumber || '';
-          if (currentCmu !== result.cmuNumber) {
-            setCitizenUser({
-              id: result.id || result.cmuNumber,
-              cmuNumber: result.cmuNumber,
-              firstName: result.firstName || '',
-              lastName: result.lastName || '',
-              phone: result.phone || '',
-              birthDate: result.birthDate || '',
-              mutuelleName: result.mutuelleName || 'MSD Dakar',
-              packageType: result.packageType || 'individuel',
-              status: result.status || 'active',
-              photoUrl: result.photoUrl || null,
-              bloodGroup: result.bloodGroup || '',
-              familyMembers: result.familyMembers || result.dependents || [],
-              role: 'citizen'
-            });
+        const scannedCmu = String(result.cmuNumber || '').trim().toUpperCase();
+        const currentCmu = String(citizenUser?.cmuNumber || '').trim().toUpperCase();
+
+        // Si un citoyen était connecté sous un AUTRE numéro CMU, on purge immédiatement
+        // l'ancienne session pour empêcher toute fuite/confusion entre deux assurés.
+        if (!hasStaffSession && currentCmu && scannedCmu && currentCmu !== scannedCmu && typeof setCitizenUser === 'function') {
+          localStorage.removeItem('cmu-citizen-user');
+          localStorage.removeItem('cmu-token');
+          localStorage.removeItem('cmu-last-verified-card');
+          localStorage.removeItem('cmu-active-insured');
+          localStorage.removeItem('cmu-active-insured-id');
+          localStorage.removeItem('cmu-active-insured-cmu');
+          setCitizenUser(null);
+        }
+
+        // Ne synchroniser les clés globales de carte active que pour le personnel habilité
+        // OU une fois que l'assuré a déverrouillé sa propre carte avec son code d'accès.
+        if (hasStaffSession || alreadyUnlocked || (currentCmu && currentCmu === scannedCmu)) {
+          localStorage.setItem('cmu-last-verified-card', JSON.stringify(result));
+          localStorage.setItem('cmu-active-insured', JSON.stringify(result));
+          if (result.id) {
+            localStorage.setItem('cmu-active-insured-id', String(result.id));
           }
+          if (result.cmuNumber) {
+            localStorage.setItem('cmu-active-insured-cmu', result.cmuNumber);
+          }
+        }
+
+        if (!hasStaffSession && (alreadyUnlocked || (currentCmu && currentCmu === scannedCmu)) && typeof setCitizenUser === 'function') {
+          setCitizenUser({
+            id: result.id || result.cmuNumber,
+            cmuNumber: result.cmuNumber,
+            firstName: result.firstName || '',
+            lastName: result.lastName || '',
+            phone: result.phone || '',
+            birthDate: result.birthDate || '',
+            birthPlace: result.birthPlace || '',
+            address: result.address || '',
+            mutuelleName: result.mutuelleName || 'MSD Dakar',
+            packageType: result.packageType || 'individuel',
+            status: result.status || 'active',
+            photoUrl: result.photoUrl || null,
+            bloodGroup: result.bloodGroup || '',
+            familyMembers: result.familyMembers || result.dependents || [],
+            role: 'citizen'
+          });
         }
         window.dispatchEvent(new Event('unamusc_card_scanned'));
         // eslint-disable-next-line no-unused-vars -- Persistance best-effort de la carte scannée : un stockage indisponible ne doit pas empêcher l'affichage du résultat.
