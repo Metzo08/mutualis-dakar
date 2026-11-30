@@ -348,6 +348,16 @@ export default function VerifyCard({ setView = null, citizenUser = null, setCiti
     setShowCameraScanner(true);
   };
 
+  // Ouverture automatique du scanner caméra lorsqu'on arrive depuis le bouton "Scanner ma carte QR CSU"
+  useEffect(() => {
+    try {
+      if (sessionStorage.getItem('cmu-auto-open-qr') === '1') {
+        sessionStorage.removeItem('cmu-auto-open-qr');
+        startCameraScan();
+      }
+    } catch {}
+  }, []);
+
   useEffect(() => {
     if (!showCameraScanner) return;
     let isSubscribed = true;

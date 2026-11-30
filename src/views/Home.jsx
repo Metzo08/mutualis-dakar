@@ -1,13 +1,18 @@
 import { useState, useEffect } from 'react';
 import QRCode from 'qrcode';
+import { API_BASE, setTokens } from '../utils/api';
 import ProIcon from '../components/ProIcon';
 
-export default function Home({ lang, setView, setViewTab, portalMode, citizenUser, setCitizenUser, agentUser }) {
+export default function Home({ lang, setView, setViewTab, portalMode, setPortalMode, citizenUser, setCitizenUser, agentUser, setAgentUser }) {
   const [qrCodeUrl, setQrCodeUrl] = useState('');
 
   useEffect(() => {
     if (citizenUser) {
-      QRCode.toDataURL(citizenUser.cmuNumber || citizenUser.phone || 'SENMUTUELLES', {
+      const origin = (typeof window !== 'undefined' && window.location && window.location.origin) ? window.location.origin : 'https://senmutuelles.cloud';
+      const qrTarget = citizenUser.cmuNumber
+        ? `${origin}/#/verify?code=${encodeURIComponent(citizenUser.cmuNumber)}`
+        : (citizenUser.phone || 'SENMUTUELLES');
+      QRCode.toDataURL(qrTarget, {
         margin: 1,
         width: 150,
         color: {
@@ -498,41 +503,93 @@ export default function Home({ lang, setView, setViewTab, portalMode, citizenUse
   }, [citizenUser, portalMode]);
 
   // Citizen Authentication (POST-based with PIN code)
-  const handleCitizenLogin = (e) => {
+  const handleCitizenLogin = async (e) => {
     e.preventDefault();
-    if (!loginPhone || !loginPin) return;
+    const identifier = String(loginPhone || '').trim();
+    if (!identifier || !loginPin) return;
     setLoginLoading(true);
     setLoginError(null);
 
-    fetch(`${window.API_BASE_URL}/api/auth/citizen/login`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ phone: loginPhone, pinCode: loginPin })
-    })
-      .then(res => {
-        if (!res.ok) {
-          return res.json().then(err => { throw new Error(err.error || 'Login Error'); });
-        }
-        return res.json();
-      })
-      .then(data => {
-        setLoginLoading(false);
-        if (data.success && data.citizen) {
-          if (data.token) {
-            localStorage.setItem('cmu-token', data.token);
+    try {
+      const tryAgentFirst = identifier.includes('@');
+
+      const doCitizen = async () => {
+        const res = await fetch(`${API_BASE}/api/auth/citizen/login`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            identifier,
+            cmuNumber: identifier,
+            phone: identifier,
+            pinCode: loginPin,
+            pin: loginPin,
+            password: loginPin,
+          })
+        });
+        const data = await res.json().catch(() => ({}));
+        const citizen = data.citizen || data.user;
+        if (res.ok && citizen) {
+          if (data.token || data.accessToken) {
+            setTokens(data.token || data.accessToken, data.refreshToken);
           }
-          setCitizenUser(data.citizen);
-        } else {
-          throw new Error('Invalid response structure');
+          localStorage.setItem('cmu-portal-mode', 'citizen');
+          localStorage.setItem('cmu-citizen-user', JSON.stringify(citizen));
+          localStorage.removeItem('cmu-agent-user');
+          if (setAgentUser) setAgentUser(null);
+          if (setPortalMode) setPortalMode('citizen');
+          setCitizenUser(citizen);
+          return { ok: true };
         }
-      })
-      .catch((err) => {
+        return { ok: false, error: data.error };
+      };
+
+      const doAgent = async () => {
+        const res = await fetch(`${API_BASE}/api/auth/agent/login`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username: identifier, password: loginPin })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && (data.token || data.accessToken) && data.agent) {
+          setTokens(data.token || data.accessToken, data.refreshToken);
+          const isSuper = /^super\s*admin$/i.test(String(data.agent.role || ''));
+          const mode = isSuper ? 'superadmin' : 'agent';
+          localStorage.setItem('cmu-portal-mode', mode);
+          localStorage.setItem('cmu-agent-user', JSON.stringify(data.agent));
+          localStorage.removeItem('cmu-citizen-user');
+          setCitizenUser(null);
+          if (setAgentUser) setAgentUser(data.agent);
+          if (setPortalMode) setPortalMode(mode);
+          setView(isSuper ? 'superadmin-governance' : 'dashboard');
+          return { ok: true };
+        }
+        return { ok: false, error: data.error };
+      };
+
+      const first = tryAgentFirst ? await doAgent() : await doCitizen();
+      if (first.ok) {
         setLoginLoading(false);
-        setLoginError(lang === 'fr'
-          ? err.message || "Aucun assuré trouvé ou code d'accès incorrect."
-          : err.message || "Guissunuko assuré walla code bi baaxul."
-        );
-      });
+        return;
+      }
+      const second = tryAgentFirst ? await doCitizen() : await doAgent();
+      if (second.ok) {
+        setLoginLoading(false);
+        return;
+      }
+      setLoginLoading(false);
+      setLoginError(
+        first.error || second.error || (lang === 'fr'
+          ? "Aucun compte trouvé ou code d'accès incorrect."
+          : "Guissunuko assuré walla code bi baaxul.")
+      );
+    } catch {
+      setLoginLoading(false);
+      setLoginError(
+        lang === 'fr'
+          ? 'Serveur momentanément injoignable. Vérifiez votre connexion internet.'
+          : 'Connexion internet bi amul.'
+      );
+    }
   };
 
   if (portalMode === 'agent') {
@@ -869,6 +926,134 @@ export default function Home({ lang, setView, setViewTab, portalMode, citizenUse
         .home-icon { animation: pulse-home 2s ease-in-out infinite; }
         .home-card:hover { transform: translateY(-6px); box-shadow: 0 16px 32px rgba(0,0,0,0.12) !important; }
       `}</style>
+
+      {/* 📱 GUICHET D'ACCÈS IMMÉDIAT (MOBILE-FIRST : SCANNER SA CARTE OU SE CONNECTER DÈS L'OUVERTURE) */}
+      {!citizenUser && !agentUser && (
+        <section
+          className="card mb-4 shadow-sm"
+          style={{
+            borderRadius: '22px',
+            padding: '1.35rem 1.25rem',
+            border: '2px solid rgba(5, 150, 105, 0.3)',
+            background: 'var(--bg-card)',
+            boxShadow: '0 12px 32px rgba(5, 150, 105, 0.12)',
+          }}
+        >
+          <div className="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
+            <div className="d-flex align-items-center gap-2.5">
+              <img
+                src="/senmutuelles-app-192.png"
+                alt="SenMutuelles"
+                style={{ width: '44px', height: '44px', borderRadius: '50%', objectFit: 'contain', border: '1.5px solid rgba(5, 150, 105, 0.25)', background: '#fff' }}
+              />
+              <div style={{ textAlign: 'left' }}>
+                <h2 style={{ fontSize: '1.15rem', fontWeight: 850, margin: 0, color: 'var(--text-main)', lineHeight: 1.25 }}>
+                  {lang === 'fr' ? 'Accéder à mon espace personnel' : 'Duggu ci sama espace CSU'}
+                </h2>
+                <span style={{ fontSize: '0.8rem', color: 'var(--text-sub)' }}>
+                  {lang === 'fr' ? 'Scannez votre carte CSU ou saisissez vos identifiants' : 'Scannél sa carte walla duggal sa code'}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* Action N°1 : Scanner directement la carte QR avec l'appareil photo du téléphone */}
+          <button
+            type="button"
+            onClick={() => {
+              try { sessionStorage.setItem('cmu-auto-open-qr', '1'); } catch {}
+              setView('verify');
+            }}
+            style={{
+              width: '100%',
+              padding: '0.95rem 1.15rem',
+              borderRadius: '14px',
+              border: 'none',
+              background: 'linear-gradient(135deg, #059669 0%, #10b981 100%)',
+              color: '#ffffff',
+              fontSize: '0.98rem',
+              fontWeight: 850,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '0.6rem',
+              boxShadow: '0 8px 20px rgba(5, 150, 105, 0.32)',
+              cursor: 'pointer',
+              marginBottom: '1rem',
+            }}
+          >
+            <ProIcon name="qr-code" color="#ffffff" size={20} />
+            <span>{lang === 'fr' ? 'Scanner ma carte QR CSU' : 'Scannél sama carte QR'}</span>
+          </button>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '0.9rem' }}>
+            <div style={{ flex: 1, height: '1px', background: 'var(--border-color)' }} />
+            <span style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
+              {lang === 'fr' ? 'ou saisir mon code / identifiant' : 'walla duggal code'}
+            </span>
+            <div style={{ flex: 1, height: '1px', background: 'var(--border-color)' }} />
+          </div>
+
+          {loginError && (
+            <div style={{
+              backgroundColor: 'rgba(239, 68, 68, 0.1)',
+              color: 'var(--danger)',
+              border: '1px solid rgba(239, 68, 68, 0.25)',
+              padding: '0.65rem 0.9rem',
+              borderRadius: '10px',
+              marginBottom: '0.9rem',
+              fontSize: '0.84rem',
+              fontWeight: 600,
+              textAlign: 'left',
+            }}>
+              <ProIcon name="alert-triangle" color="#dc2626" /> {loginError}
+            </div>
+          )}
+
+          {/* Action N°2 : Connexion directe par Code CMU / Téléphone / E-mail Agent */}
+          <form onSubmit={handleCitizenLogin} style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', textAlign: 'left' }}>
+            <div>
+              <label className="form-label mb-1 fw-bold" style={{ fontSize: '0.82rem', color: 'var(--text-main)' }}>
+                {lang === 'fr' ? 'N° Carte CSU, Téléphone ou Identifiant' : 'N° Carte CSU, Téléphone walla Identifiant'}
+              </label>
+              <input
+                type="text"
+                className="form-control"
+                placeholder={lang === 'fr' ? 'Ex : DKR-DKR-2026-2243.1 ou 77...' : 'Ex : DKR-DKR-2026-2243.1 walla 77...'}
+                value={loginPhone}
+                onChange={(e) => setLoginPhone(e.target.value)}
+                style={{ borderRadius: '12px', padding: '0.75rem 0.95rem', fontSize: '0.92rem' }}
+                required
+              />
+            </div>
+            <div>
+              <label className="form-label mb-1 fw-bold" style={{ fontSize: '0.82rem', color: 'var(--text-main)' }}>
+                {lang === 'fr' ? 'Code d\'accès / Mot de passe' : 'Code d\'accès / Mot de passe'}
+              </label>
+              <input
+                type="password"
+                maxLength={64}
+                className="form-control"
+                placeholder={lang === 'fr' ? 'Votre code personnel ou mot de passe' : 'Sa code walla mot de passe'}
+                value={loginPin}
+                onChange={(e) => setLoginPin(e.target.value)}
+                style={{ borderRadius: '12px', padding: '0.75rem 0.95rem', fontSize: '0.92rem' }}
+                required
+              />
+            </div>
+            <button
+              type="submit"
+              className="btn btn-primary fw-bold"
+              disabled={loginLoading}
+              style={{ width: '100%', padding: '0.82rem', borderRadius: '12px', fontSize: '0.94rem', fontWeight: 800 }}
+            >
+              {loginLoading
+                ? (lang === 'fr' ? 'Vérification en cours…' : 'Xaaral tuuti…')
+                : (lang === 'fr' ? 'Ouvrir mon espace sécurisé' : 'Ubbi sama espace')}
+            </button>
+          </form>
+        </section>
+      )}
 
       {/* 🎨 HERO BANNER MODERNISÉ */}
       <section className="position-relative overflow-hidden mb-5" style={{

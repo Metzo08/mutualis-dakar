@@ -1374,66 +1374,98 @@ export default function Payments({
                   {personalPayments.map((p) => (
                     <div 
                       key={p.id}
-                      className="p-4 rounded-4 shadow-sm"
+                      className="p-3 p-md-4 rounded-4 shadow-sm"
                       style={{ background: 'var(--bg-card-subtle)', border: '1px solid var(--border-color)', borderRadius: '20px' }}
                     >
-                      {/* Ligne 1 : Opérateur + Titre + Référence + Statut */}
-                      <div className="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3 pb-3 border-bottom" style={{ borderColor: 'var(--border-color)' }}>
-                        <div className="d-flex align-items-center gap-3">
-                          <div style={{ width: '48px', height: '48px', borderRadius: '14px', background: p.provider === 'wave' ? 'rgba(29, 161, 242, 0.12)' : 'rgba(255, 121, 0, 0.12)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                            <img src={p.provider === 'wave' ? '/logo_wave.png' : '/logo_orange_money.png'} alt={p.provider} style={{ height: '22px' }} />
+                      {/* Ligne 1 : Opérateur + Titre + Statut + Quittance */}
+                      <div className="d-flex flex-column gap-2 mb-3 pb-3 border-bottom" style={{ borderColor: 'var(--border-color)' }}>
+                        <div className="d-flex align-items-start gap-3">
+                          <div style={{ width: '46px', height: '46px', borderRadius: '14px', background: p.provider === 'wave' ? 'rgba(29, 161, 242, 0.14)' : 'rgba(255, 121, 0, 0.14)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                            <img src={p.provider === 'wave' ? '/logo_wave.png' : '/logo_orange_money.png'} alt={p.provider} style={{ height: '24px', width: 'auto', objectFit: 'contain' }} />
                           </div>
-                          <div>
-                            <div className="d-flex align-items-center gap-2 flex-wrap">
-                              <h5 className="fw-bold mb-0" style={{ fontSize: '1.05rem', color: 'var(--text-main)' }}>
-                                {p.type}
-                              </h5>
-                              <span className="badge" style={{ background: 'rgba(5, 150, 105, 0.12)', color: '#059669', fontSize: '0.74rem', fontWeight: '700', borderRadius: '8px', padding: '4px 8px' }}>
-                                <ProIcon name="check-circle" color="#059669" /> Validé & homologué
+                          <div style={{ flex: 1, minWidth: 0 }}>
+                            <h5 className="fw-bold mb-1" style={{ fontSize: '1rem', lineHeight: 1.35, color: 'var(--text-main)' }}>
+                              {p.type}
+                            </h5>
+                            <div className="d-flex align-items-center flex-wrap gap-2">
+                              <span className="badge" style={{ background: 'rgba(5, 150, 105, 0.14)', color: '#059669', fontSize: '0.73rem', fontWeight: '800', borderRadius: '8px', padding: '4px 9px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                                <ProIcon name="check-circle" color="#059669" size={13} /> Validé &amp; homologué
+                              </span>
+                              <span style={{ fontSize: '0.78rem', color: 'var(--text-sub)' }}>
+                                Validée le <strong style={{ color: 'var(--text-main)' }}>{p.date}</strong>
                               </span>
                             </div>
-                            <div className="text-muted mt-1" style={{ fontSize: '0.8rem' }}>
-                              Quittance N° <code className="fw-bold" style={{ color: 'var(--text-main)', background: 'rgba(0,0,0,0.05)', padding: '2px 6px', borderRadius: '4px' }}>{p.reference}</code> • Validée le {p.date}
-                            </div>
                           </div>
                         </div>
 
-                        <span className="badge" style={{ background: 'var(--bg-body)', color: 'var(--text-sub)', border: '1px solid var(--border-color)', fontSize: '0.76rem', padding: '4px 10px', borderRadius: '8px' }}>
-                          <ProIcon name="building2" /> {p.unionName || 'Mutuelle de santé départementale de Dakar'}
-                        </span>
+                        <div className="d-flex align-items-center justify-content-between flex-wrap gap-2 pt-1">
+                          <div style={{ fontSize: '0.79rem', color: 'var(--text-sub)' }}>
+                            Quittance N°{' '}
+                            <code className="fw-bold" style={{ color: 'var(--text-main)', background: 'rgba(15, 23, 42, 0.06)', padding: '3px 8px', borderRadius: '6px', whiteSpace: 'nowrap', fontSize: '0.79rem' }}>
+                              {p.reference}
+                            </code>
+                          </div>
+                          <span style={{ background: 'var(--bg-body)', color: 'var(--text-sub)', border: '1px solid var(--border-color)', fontSize: '0.75rem', fontWeight: 600, padding: '4px 10px', borderRadius: '8px', display: 'inline-flex', alignItems: 'center', gap: '5px', maxWidth: '100%' }}>
+                            <ProIcon name="building2" size={13} />
+                            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                              {p.unionName || 'Mutuelle de santé départementale de Dakar'}
+                            </span>
+                          </span>
+                        </div>
                       </div>
 
-                      {/* Ligne 2 : Détails bénéficiaires & Montant clairement isolé */}
-                      <div className="d-flex justify-content-between align-items-center flex-wrap gap-3">
-                        <div style={{ minWidth: '220px', flex: 1 }}>
-                          <span className="text-muted fw-semibold d-block mb-1" style={{ fontSize: '0.78rem' }}>
-                            Personnes prises en charge :
+                      {/* Ligne 2 : Personnes prises en charge */}
+                      <div className="mb-3">
+                        <span className="text-muted fw-semibold d-block mb-1" style={{ fontSize: '0.76rem' }}>
+                          Personnes prises en charge :
+                        </span>
+                        <div className="fw-bold d-flex align-items-center gap-2" style={{ fontSize: '0.88rem', color: 'var(--text-main)' }}>
+                          <ProIcon name="users" color="#059669" size={16} />
+                          <span>{p.beneficiaries}</span>
+                        </div>
+                      </div>
+
+                      {/* Ligne 3 : Montant total acquitté (sans retour à la ligne cassé) + Bouton PDF pleine largeur sur mobile */}
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          flexWrap: 'wrap',
+                          gap: '0.85rem',
+                          padding: '0.85rem 1rem',
+                          borderRadius: '14px',
+                          background: 'rgba(5, 150, 105, 0.07)',
+                          border: '1px solid rgba(5, 150, 105, 0.2)',
+                        }}
+                      >
+                        <div style={{ minWidth: '150px' }}>
+                          <span className="text-muted fw-semibold d-block" style={{ fontSize: '0.75rem', whiteSpace: 'nowrap' }}>
+                            Montant total acquitté
                           </span>
-                          <p className="fw-bold mb-0" style={{ fontSize: '0.88rem', color: 'var(--text-main)' }}>
-                            <ProIcon name="users" /> {p.beneficiaries}
-                          </p>
+                          <span className="fw-extrabold d-block" style={{ fontSize: '1.35rem', color: '#059669', whiteSpace: 'nowrap', letterSpacing: '-0.01em', lineHeight: 1.2 }}>
+                            {Number(p.amount).toLocaleString('fr-FR')} FCFA
+                          </span>
                         </div>
 
-                        <div className="d-flex align-items-center gap-3 ms-auto">
-                          <div className="text-end" style={{ paddingRight: '0.5rem' }}>
-                            <span className="text-muted fw-semibold d-block" style={{ fontSize: '0.74rem' }}>
-                              Montant total acquitté
-                            </span>
-                            <span className="fw-extrabold" style={{ fontSize: '1.35rem', color: '#059669' }}>
-                              {Number(p.amount).toLocaleString('fr-FR')} FCFA
-                            </span>
-                          </div>
-
-                          <button
-                            type="button"
-                            className="btn btn-success fw-bold px-3.5 py-2.5 d-inline-flex align-items-center gap-2 shadow-sm"
-                            style={{ borderRadius: '14px', fontSize: '0.86rem', background: '#059669', borderColor: '#059669', whiteSpace: 'nowrap' }}
-                            onClick={() => handleDownloadReceipt(p)}
-                          >
-                            <span><ProIcon name="file-text" /></span>
-                            <span>Télécharger reçu PDF</span>
-                          </button>
-                        </div>
+                        <button
+                          type="button"
+                          className="btn btn-success fw-bold py-2.5 px-3.5 d-inline-flex align-items-center justify-content-center gap-2 shadow-sm"
+                          style={{
+                            borderRadius: '12px',
+                            fontSize: '0.86rem',
+                            background: 'linear-gradient(135deg, #059669, #047857)',
+                            border: 'none',
+                            whiteSpace: 'nowrap',
+                            flex: '1 1 200px',
+                            maxWidth: '100%',
+                            minHeight: '44px',
+                          }}
+                          onClick={() => handleDownloadReceipt(p)}
+                        >
+                          <ProIcon name="file-text" color="#ffffff" size={16} />
+                          <span>Télécharger le reçu PDF</span>
+                        </button>
                       </div>
                     </div>
                   ))}

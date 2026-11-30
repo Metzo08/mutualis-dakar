@@ -799,13 +799,41 @@ export default function App() {
   // View Router with Authentication Guards
   const renderView = () => {
     const getActiveView = () => {
-      // Agent Authentication Guard
-      if (portalMode === 'agent' && !agentUser && ['home', 'beneficiaries', 'depts', 'audit-logs', 'complaints'].includes(view)) {
+      // 🔒 MATRICE STRICTE D'ISOLATION DES ESPACES (RBAC : Assuré vs Agent MSD vs Prestataire vs Super Admin)
+      const AGENT_ADMIN_ONLY_VIEWS = [
+        'beneficiaries',
+        'dashboard',
+        'depts',
+        'regional-stats',
+        'notifications',
+        'accounts-cards',
+        'security-center',
+        'import-control',
+        'excel-reports',
+        'institution-coud',
+      ];
+
+      // 1. Interdiction stricte aux assurés, prestataires ou visiteurs d'accéder aux modules Agent / Admin
+      if (AGENT_ADMIN_ONLY_VIEWS.includes(view) && !agentUser) {
+        if (citizenUser || partnerUser) {
+          return (
+            <div className="card text-center fade-in-up" style={{ padding: '2.25rem 1.5rem', margin: '1.5rem auto', maxWidth: '540px', borderRadius: '18px', borderTop: '4px solid var(--danger)' }}>
+              <div style={{ fontSize: '2.5rem', marginBottom: '0.75rem' }}><ProIcon name="shield-check" color="#dc2626" /></div>
+              <h3 style={{ color: 'var(--danger)', fontWeight: 850, fontSize: '1.2rem' }}>Espace réservé à l'administration MSD</h3>
+              <p style={{ color: 'var(--text-sub)', marginTop: '0.5rem', fontSize: '0.9rem' }}>
+                Votre compte personnel ne permet d'accéder qu'à vos propres données et services.
+              </p>
+              <button className="btn btn-primary fw-bold mt-3" style={{ borderRadius: '12px' }} onClick={() => setView('home')}>
+                Retour à mon espace
+              </button>
+            </div>
+          );
+        }
         return (
           <Login
             lang={lang}
             setView={setView}
-            portalMode={portalMode}
+            portalMode="agent"
             setPortalMode={setPortalMode}
             setCitizenUser={setCitizenUser}
             setAgentUser={setAgentUser}
@@ -814,21 +842,34 @@ export default function App() {
         );
       }
 
-      // 🔒 Garde données sensibles : ces vues affichent des données d'assurés
-      // (noms, dossiers médicaux, montants, encaissements) ou d'administration —
-      // elles exigent une session authentifiée (citoyen, agent ou partenaire).
-      // Sans connexion, on redirige vers la page de connexion.
+      // 2. Interdiction aux assurés d'accéder au portail Prestataire (Hôpital / Pharmacie)
+      if (view === 'partner' && citizenUser && !partnerUser && !agentUser) {
+        return (
+          <div className="card text-center fade-in-up" style={{ padding: '2.25rem 1.5rem', margin: '1.5rem auto', maxWidth: '540px', borderRadius: '18px', borderTop: '4px solid var(--danger)' }}>
+            <div style={{ fontSize: '2.5rem', marginBottom: '0.75rem' }}><ProIcon name="hospital" color="#dc2626" /></div>
+            <h3 style={{ color: 'var(--danger)', fontWeight: 850, fontSize: '1.2rem' }}>Espace réservé aux structures de soins</h3>
+            <p style={{ color: 'var(--text-sub)', marginTop: '0.5rem', fontSize: '0.9rem' }}>
+              Cet espace est strictement réservé aux hôpitaux, postes de santé et pharmacies conventionnés.
+            </p>
+            <button className="btn btn-primary fw-bold mt-3" style={{ borderRadius: '12px' }} onClick={() => setView('home')}>
+              Retour à mon espace assuré
+            </button>
+          </div>
+        );
+      }
+
+      // 3. Garde données personnelles : aucune consultation de dossier, profil, cotisation ou soin sans connexion
       const SENSITIVE_DATA_VIEWS = [
+        'profile',
+        'cotisations',
+        'claims',
+        'loyalty',
         'guarantees',
         'purchase-orders',
         'telemedicine',
         'medical-profile',
         'maternity',
-        'partner',
-        'security-center',
-        'accounts-cards',
-        'excel-reports',
-        'import-control',
+        'complaints',
       ];
       if (SENSITIVE_DATA_VIEWS.includes(view) && !citizenUser && !agentUser && !partnerUser) {
         return (
@@ -856,6 +897,7 @@ export default function App() {
               citizenUser={citizenUser}
               setCitizenUser={setCitizenUser}
               agentUser={agentUser}
+              setAgentUser={setAgentUser}
             />
           );
         case 'login':
