@@ -21,7 +21,7 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['favicon.ico', 'robots.txt', 'apple-touch-icon.png', 'pwa-192.png', 'pwa-512.png', 'pwa-maskable-512.png', 'senmutuelles-sphere.png'],
+      includeAssets: ['favicon-sphere-v2.png', 'robots.txt', 'apple-touch-icon-v2.png', 'senmutuelles-app-192.png', 'senmutuelles-app-512.png', 'senmutuelles-app-maskable-512.png', 'senmutuelles-sphere.png'],
       manifest: {
         name: 'SenMutuelles — Portail CMU',
         short_name: 'SenMutuelles',
@@ -42,38 +42,38 @@ export default defineConfig({
             short_name: 'Adhésion',
             description: 'Adhérer à une mutuelle de santé',
             url: '/#/services',
-            icons: [{ src: '/pwa-192.png', sizes: '192x192', type: 'image/png' }]
+            icons: [{ src: '/senmutuelles-app-192.png', sizes: '192x192', type: 'image/png' }]
           },
           {
             name: 'Paiement cotisation',
             short_name: 'Payer',
             description: 'Payer votre cotisation via Orange Money / Wave',
             url: '/#/payments',
-            icons: [{ src: '/pwa-192.png', sizes: '192x192', type: 'image/png' }]
+            icons: [{ src: '/senmutuelles-app-192.png', sizes: '192x192', type: 'image/png' }]
           },
           {
             name: 'Vérifier une carte CMU',
             short_name: 'Vérifier',
             description: 'Vérifier la validité d\'une carte d\'assuré',
             url: '/#/verify',
-            icons: [{ src: '/pwa-192.png', sizes: '192x192', type: 'image/png' }]
+            icons: [{ src: '/senmutuelles-app-192.png', sizes: '192x192', type: 'image/png' }]
           }
         ],
         icons: [
           {
-            src: '/pwa-192.png',
+            src: '/senmutuelles-app-192.png',
             sizes: '192x192',
             type: 'image/png',
             purpose: 'any'
           },
           {
-            src: '/pwa-512.png',
+            src: '/senmutuelles-app-512.png',
             sizes: '512x512',
             type: 'image/png',
             purpose: 'any'
           },
           {
-            src: '/pwa-maskable-512.png',
+            src: '/senmutuelles-app-maskable-512.png',
             sizes: '512x512',
             type: 'image/png',
             purpose: 'maskable'

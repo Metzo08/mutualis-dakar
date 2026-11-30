@@ -4,7 +4,10 @@
 //  - la rotation transparente du refresh token en cas de 401
 //  - la déconnexion automatique si le refresh échoue
 
-const API_BASE = (typeof window !== 'undefined' && window.API_BASE_URL) || import.meta.env.VITE_API_URL || 'http://localhost:5000';
+// En production (HTTPS), window.API_BASE_URL vaut '' (même origine) : ne JAMAIS retomber sur localhost:5000 !
+const API_BASE = (typeof window !== 'undefined' && typeof window.API_BASE_URL === 'string')
+  ? window.API_BASE_URL
+  : (import.meta.env.VITE_API_URL || '');
 
 export const TOKEN_KEY = 'cmu-token';
 export const REFRESH_TOKEN_KEY = 'cmu-refresh-token';

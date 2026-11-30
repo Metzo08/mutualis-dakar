@@ -69,27 +69,69 @@ export default function Login({ lang, setView, portalMode, setPortalMode, setCit
 
     // En production (IS_DEMO_ENABLED === false) : authentification 100% serveur (JWT + bcrypt),
     // aucun compte démo ni contournement localStorage n'est accepté.
+    // Supporte automatiquement Agent / Super Admin (/api/auth/agent/login) ET Assuré (/api/auth/citizen/login).
     if (!IS_DEMO_ENABLED) {
       try {
-        const res = await fetch(`${API_BASE}/api/auth/login`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ username: emailInput.trim(), password: passwordInput })
-        });
-        const data = await res.json().catch(() => ({}));
-        if (res.ok && data.token && data.agent) {
-          setTokens({ token: data.token, refreshToken: data.refreshToken });
-          const isSuper = /^super\s*admin$/i.test(String(data.agent.role || ''));
-          const mode = isSuper ? 'superadmin' : 'agent';
-          localStorage.setItem('cmu-portal-mode', mode);
-          localStorage.setItem('cmu-agent-user', JSON.stringify(data.agent));
-          if (setAgentUser) setAgentUser(data.agent);
-          if (setPortalMode) setPortalMode(mode);
-          if (setView) setView(isSuper ? 'superadmin-governance' : 'dashboard');
+        const identifier = emailInput.trim();
+        const tryAgentFirst = portalMode === 'agent' || portalMode === 'superadmin' || identifier.includes('@');
+
+        const attemptAgentLogin = async () => {
+          const res = await fetch(`${API_BASE}/api/auth/agent/login`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ username: identifier, password: passwordInput })
+          });
+          const data = await res.json().catch(() => ({}));
+          if (res.ok && (data.token || data.accessToken) && data.agent) {
+            setTokens(data.token || data.accessToken, data.refreshToken);
+            const isSuper = /^super\s*admin$/i.test(String(data.agent.role || ''));
+            const mode = isSuper ? 'superadmin' : 'agent';
+            localStorage.setItem('cmu-portal-mode', mode);
+            localStorage.setItem('cmu-agent-user', JSON.stringify(data.agent));
+            localStorage.removeItem('cmu-citizen-user');
+            if (setCitizenUser) setCitizenUser(null);
+            if (setAgentUser) setAgentUser(data.agent);
+            if (setPortalMode) setPortalMode(mode);
+            if (setView) setView(isSuper ? 'superadmin-governance' : 'dashboard');
+            return { ok: true };
+          }
+          return { ok: false, status: res.status, error: data.error };
+        };
+
+        const attemptCitizenLogin = async () => {
+          const res = await fetch(`${API_BASE}/api/auth/citizen/login`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ identifier, cmuNumber: identifier, phone: identifier, password: passwordInput, pin: passwordInput })
+          });
+          const data = await res.json().catch(() => ({}));
+          const citizen = data.citizen || data.user;
+          if (res.ok && (data.token || data.accessToken) && citizen) {
+            setTokens(data.token || data.accessToken, data.refreshToken);
+            localStorage.setItem('cmu-portal-mode', 'citizen');
+            localStorage.setItem('cmu-citizen-user', JSON.stringify(citizen));
+            localStorage.removeItem('cmu-agent-user');
+            if (setAgentUser) setAgentUser(null);
+            if (setCitizenUser) setCitizenUser(citizen);
+            if (setPortalMode) setPortalMode('citizen');
+            if (setView) setView('home');
+            return { ok: true };
+          }
+          return { ok: false, status: res.status, error: data.error };
+        };
+
+        const first = tryAgentFirst ? await attemptAgentLogin() : await attemptCitizenLogin();
+        if (first.ok) {
           setLoading(false);
           return;
         }
-        setError(data.error || 'Identifiants invalides. Vérifiez votre compte auprès de votre MSD.');
+        // Si l'utilisateur a saisi un compte de l'autre type (ex: code CMU ou email agent), on tente le second endpoint
+        const second = tryAgentFirst ? await attemptCitizenLogin() : await attemptAgentLogin();
+        if (second.ok) {
+          setLoading(false);
+          return;
+        }
+        setError(first.error || second.error || 'Identifiants invalides. Vérifiez votre identifiant et mot de passe.');
       } catch {
         setError('Serveur d\'authentification injoignable. Veuillez réessayer.');
       }
