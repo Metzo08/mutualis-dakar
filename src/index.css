@@ -837,15 +837,60 @@ p {
 @media (max-width: 768px) {
   .hamburger-btn {
     display: inline-flex;
+    margin-right: 0.2rem;
+    padding: 0.25rem;
   }
   .top-navbar {
-    padding: 0 1rem;
+    height: auto;
+    min-height: 56px;
+    padding: 0.45rem 0.6rem;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    overflow: visible;
+  }
+  .top-navbar-left {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .top-navbar-title {
+    font-size: 0.88rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 145px;
+  }
+  .top-navbar-actions {
+    width: 100%;
+    justify-content: space-between;
+    gap: 0.35rem;
+    flex-wrap: nowrap;
+    padding-top: 0.25rem;
+    border-top: 1px solid rgba(148, 163, 184, 0.16);
+  }
+  .topbar-user-badge {
+    max-width: 120px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    padding: 0.22rem 0.45rem !important;
+    font-size: 0.68rem !important;
+  }
+  .topbar-auth-btn {
+    padding: 0.26rem 0.52rem !important;
+    font-size: 0.68rem !important;
+  }
+  .top-navbar-icon-btn {
+    width: 30px;
+    height: 30px;
+    flex-shrink: 0;
+  }
+  .hide-on-mobile {
+    display: none !important;
   }
   .top-navbar-search {
     display: none; /* Hide search bar on mobile headers for cleaner layout */
   }
   .view-container {
-    padding: 1rem;
+    padding: 0.85rem;
   }
 }
 

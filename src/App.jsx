@@ -217,7 +217,44 @@ export default function App() {
   };
 
   const [lang, setLang] = useState('fr'); // fr or wo (French or Wolof)
-  const [view, setView] = useState(initialViewFromHash()); // home, beneficiaries, services, map, directory, depts, about, medicaments, audit-logs, complaints
+  const initialView = initialViewFromHash();
+  const [view, rawSetView] = useState(initialView); // home, beneficiaries, services, map, directory, depts, about, medicaments, audit-logs, complaints
+  const [navHistory, setNavHistory] = useState(() => ({ stack: [initialView], index: 0 }));
+
+  // Historique de navigation interne (Retour ← / Avancer →) synchronisé avec toutes les vues
+  const setView = (nextViewOrUpdater) => {
+    rawSetView((prev) => {
+      const next = typeof nextViewOrUpdater === 'function' ? nextViewOrUpdater(prev) : nextViewOrUpdater;
+      if (next && next !== prev) {
+        setNavHistory((h) => {
+          const sliced = h.stack.slice(0, h.index + 1);
+          if (sliced[sliced.length - 1] === next) return h;
+          const updated = [...sliced, next].slice(-40);
+          return { stack: updated, index: updated.length - 1 };
+        });
+      }
+      return next;
+    });
+  };
+
+  const canGoBack = navHistory.index > 0;
+  const canGoForward = navHistory.index < navHistory.stack.length - 1;
+
+  const handleGoBack = () => {
+    if (!canGoBack) return;
+    const nextIdx = navHistory.index - 1;
+    const target = navHistory.stack[nextIdx];
+    setNavHistory((h) => ({ ...h, index: nextIdx }));
+    rawSetView(target);
+  };
+
+  const handleGoForward = () => {
+    if (!canGoForward) return;
+    const nextIdx = navHistory.index + 1;
+    const target = navHistory.stack[nextIdx];
+    setNavHistory((h) => ({ ...h, index: nextIdx }));
+    rawSetView(target);
+  };
   const [portalMode, setPortalMode] = useState(localStorage.getItem('cmu-portal-mode') || 'citizen'); // citizen or agent
   const [citizenUser, rawSetCitizenUser] = useState(() => {
     try {
@@ -1265,7 +1302,7 @@ export default function App() {
       <div className="main-content">
         {/* Top Navbar */}
         <header className="top-navbar">
-          <div style={{ display: 'flex', alignItems: 'center' }}>
+          <div className="top-navbar-left" style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', minWidth: 0 }}>
             {/* Hamburger mobile menu button */}
             <button 
               className="hamburger-btn" 
@@ -1274,6 +1311,50 @@ export default function App() {
             >
               <ProIcon name="menu" />
             </button>
+
+            {/* Boutons Retour (←) et Avancer (→) sur toutes les vues (Mobile & Desktop) */}
+            <div className="topbar-nav-history" style={{ display: 'inline-flex', alignItems: 'center', gap: '0.2rem', flexShrink: 0 }}>
+              <button
+                type="button"
+                className="top-navbar-icon-btn topbar-hist-btn"
+                onClick={handleGoBack}
+                disabled={!canGoBack}
+                title={lang === 'fr' ? 'Page précédente' : 'Dellu ginnaaw'}
+                aria-label="Retour"
+                style={{
+                  opacity: canGoBack ? 1 : 0.35,
+                  cursor: canGoBack ? 'pointer' : 'default',
+                  border: '1px solid var(--border-color)',
+                  borderRadius: '8px',
+                  width: '28px',
+                  height: '28px',
+                  fontSize: '0.9rem',
+                  fontWeight: 800,
+                }}
+              >
+                ←
+              </button>
+              <button
+                type="button"
+                className="top-navbar-icon-btn topbar-hist-btn"
+                onClick={handleGoForward}
+                disabled={!canGoForward}
+                title={lang === 'fr' ? 'Page suivante' : 'Dem kanam'}
+                aria-label="Avancer"
+                style={{
+                  opacity: canGoForward ? 1 : 0.35,
+                  cursor: canGoForward ? 'pointer' : 'default',
+                  border: '1px solid var(--border-color)',
+                  borderRadius: '8px',
+                  width: '28px',
+                  height: '28px',
+                  fontSize: '0.9rem',
+                  fontWeight: 800,
+                }}
+              >
+                →
+              </button>
+            </div>
             <div className="top-navbar-title">
               {view === 'home' && (
                 portalMode === 'citizen'
@@ -1326,13 +1407,13 @@ export default function App() {
             {/* Display logged in status quick indicator */}
             {portalMode === 'citizen' && citizenUser && (
               <span className="badge badge-success topbar-user-badge" style={{ fontSize: '0.75rem', fontWeight: 'bold', whiteSpace: 'nowrap' }}>
-                <ProIcon name="heart" color="#059669" /> {citizenUser.firstName} {citizenUser.lastName} (Connecté)
+                <ProIcon name="heart" color="#059669" /> {citizenUser.firstName} {citizenUser.lastName}<span className="hide-on-mobile"> (Connecté)</span>
               </span>
             )}
 
             {portalMode === 'agent' && agentUser && (
               <span className="badge badge-success topbar-user-badge" style={{ fontSize: '0.75rem', fontWeight: 'bold', backgroundColor: 'rgba(59, 130, 246, 0.15)', color: 'var(--primary)', whiteSpace: 'nowrap' }}>
-                <ProIcon name="briefcase" /> {agentUser.firstName} {agentUser.lastName} (Agent)
+                <ProIcon name="briefcase" /> {agentUser.firstName} {agentUser.lastName}<span className="hide-on-mobile"> (Agent)</span>
               </span>
             )}
 
@@ -1340,49 +1421,53 @@ export default function App() {
             {(citizenUser || agentUser || partnerUser) ? (
               <button
                 type="button"
+                className="topbar-auth-btn"
                 onClick={handleTopbarLogout}
                 title={lang === 'fr' ? 'Se déconnecter' : 'Genn'}
                 style={{
                   display: 'inline-flex',
                   alignItems: 'center',
-                  gap: '0.3rem',
-                  padding: '0.34rem 0.7rem',
+                  gap: '0.28rem',
+                  padding: '0.32rem 0.65rem',
                   borderRadius: '999px',
                   border: '1px solid rgba(239, 68, 68, 0.45)',
                   background: 'rgba(239, 68, 68, 0.12)',
                   color: '#ef4444',
-                  fontSize: '0.74rem',
+                  fontSize: '0.73rem',
                   fontWeight: 800,
                   cursor: 'pointer',
                   whiteSpace: 'nowrap',
+                  flexShrink: 0,
                 }}
               >
                 <ProIcon name="logout" color="#ef4444" size={14} />
-                <span>{lang === 'fr' ? 'Déconnexion' : 'Genn'}</span>
+                <span className="topbar-auth-label">{lang === 'fr' ? 'Déconnexion' : 'Genn'}</span>
               </button>
             ) : (
               <button
                 type="button"
+                className="topbar-auth-btn"
                 onClick={() => setView('login')}
                 title={lang === 'fr' ? 'Se connecter à mon espace' : 'Duggu'}
                 style={{
                   display: 'inline-flex',
                   alignItems: 'center',
-                  gap: '0.3rem',
-                  padding: '0.36rem 0.78rem',
+                  gap: '0.28rem',
+                  padding: '0.34rem 0.72rem',
                   borderRadius: '999px',
                   border: 'none',
                   background: 'linear-gradient(135deg, #059669, #10b981)',
                   color: '#ffffff',
-                  fontSize: '0.74rem',
+                  fontSize: '0.73rem',
                   fontWeight: 800,
                   cursor: 'pointer',
                   whiteSpace: 'nowrap',
+                  flexShrink: 0,
                   boxShadow: '0 2px 8px rgba(5, 150, 105, 0.28)',
                 }}
               >
                 <ProIcon name="lock" color="#ffffff" size={13} />
-                <span>{lang === 'fr' ? 'Connexion' : 'Duggu'}</span>
+                <span className="topbar-auth-label">{lang === 'fr' ? 'Connexion' : 'Duggu'}</span>
               </button>
             )}
 

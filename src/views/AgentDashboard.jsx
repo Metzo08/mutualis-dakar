@@ -773,20 +773,20 @@ function SuperAdminDoctorManagement() {
 
       <div className="row g-4" style={{ rowGap: '2.5rem' }}>
         {/* Formulaire de création médecin Super Admin */}
-        <div className="col-lg-5 col-md-12">
-          <form onSubmit={handleAddDoctor} className="p-4 border" style={{ background: 'var(--bg-card-subtle)', borderColor: 'var(--border-color)', borderRadius: '22px', boxShadow: '0 6px 20px rgba(0,0,0,0.04)' }}>
+        <div className="col-lg-5 col-md-12" style={{ minWidth: 0 }}>
+          <form onSubmit={handleAddDoctor} className="p-4 border" style={{ background: 'var(--bg-card-subtle)', borderColor: 'var(--border-color)', borderRadius: '22px', boxShadow: '0 6px 20px rgba(0,0,0,0.04)', width: '100%', maxWidth: '100%', minWidth: 0, overflow: 'hidden', boxSizing: 'border-box' }}>
             <h5 className="fw-extrabold mb-3.5" style={{ color: '#10b981', fontSize: '1.05rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
               <ProIcon name="plus" /> Accréditer un nouveau médecin :
             </h5>
             
-            <div className="mb-3.5">
+            <div className="mb-3.5" style={{ minWidth: 0 }}>
               <label className="form-label small fw-bold mb-2 d-block" style={{ color: 'var(--text-sub)', fontSize: '0.88rem' }}>Nom & prénom du médecin *</label>
-              <input type="text" className="form-control" style={{ background: 'var(--bg-card)', color: 'var(--text-main)', border: '1.5px solid var(--border-color)', borderRadius: '14px', fontSize: '0.92rem', padding: '0.85rem 1.15rem' }} placeholder="Ex: Dr. Mariama Diallo" value={docName} onChange={(e) => setDocName(e.target.value)} required />
+              <input type="text" className="form-control" style={{ background: 'var(--bg-card)', color: 'var(--text-main)', border: '1.5px solid var(--border-color)', borderRadius: '14px', fontSize: '0.92rem', padding: '0.85rem 1.15rem', width: '100%', maxWidth: '100%', minWidth: 0, boxSizing: 'border-box' }} placeholder="Ex: Dr. Mariama Diallo" value={docName} onChange={(e) => setDocName(e.target.value)} required />
             </div>
 
-            <div className="mb-3.5">
+            <div className="mb-3.5" style={{ minWidth: 0 }}>
               <label className="form-label small fw-bold mb-2 d-block" style={{ color: 'var(--text-sub)', fontSize: '0.88rem' }}>Spécialité médicale *</label>
-              <select className="form-select" style={{ background: 'var(--bg-card)', color: 'var(--text-main)', border: '1.5px solid var(--border-color)', borderRadius: '14px', fontSize: '0.92rem', padding: '0.85rem 1.15rem' }} value={docSpecialty} onChange={(e) => setDocSpecialty(e.target.value)}>
+              <select className="form-select" style={{ background: 'var(--bg-card)', color: 'var(--text-main)', border: '1.5px solid var(--border-color)', borderRadius: '14px', fontSize: '0.92rem', padding: '0.85rem 2.25rem 0.85rem 1.15rem', width: '100%', maxWidth: '100%', minWidth: 0, boxSizing: 'border-box', overflow: 'hidden', textOverflow: 'ellipsis' }} value={docSpecialty} onChange={(e) => setDocSpecialty(e.target.value)}>
                 <option value="Pédiatrie & santé familiale">Pédiatrie & santé familiale</option>
                 <option value="Cardiologie & médecine générale">Cardiologie & médecine générale</option>
                 <option value="Gynécologie-obstétrique">Gynécologie-obstétrique</option>
@@ -795,14 +795,14 @@ function SuperAdminDoctorManagement() {
               </select>
             </div>
 
-            <div className="mb-3.5">
+            <div className="mb-3.5" style={{ minWidth: 0 }}>
               <label className="form-label small fw-bold mb-2 d-block" style={{ color: 'var(--text-sub)', fontSize: '0.88rem' }}>N° ordre des médecins (CNOM) *</label>
-              <input type="text" className="form-control" style={{ background: 'var(--bg-card)', color: 'var(--text-main)', border: '1.5px solid var(--border-color)', borderRadius: '14px', fontSize: '0.92rem', padding: '0.85rem 1.15rem' }} placeholder="Ex: CNOM-SN-2026-8819" value={docCnom} onChange={(e) => setDocCnom(e.target.value)} required />
+              <input type="text" className="form-control" style={{ background: 'var(--bg-card)', color: 'var(--text-main)', border: '1.5px solid var(--border-color)', borderRadius: '14px', fontSize: '0.92rem', padding: '0.85rem 1.15rem', width: '100%', maxWidth: '100%', minWidth: 0, boxSizing: 'border-box' }} placeholder="Ex: CNOM-SN-2026-8819" value={docCnom} onChange={(e) => setDocCnom(e.target.value)} required />
             </div>
 
-            <div className="mb-4">
+            <div className="mb-4" style={{ minWidth: 0 }}>
               <label className="form-label small fw-bold mb-2 d-block" style={{ color: 'var(--text-sub)', fontSize: '0.88rem' }}>Téléphone praticien *</label>
-              <input type="text" className="form-control" style={{ background: 'var(--bg-card)', color: 'var(--text-main)', border: '1.5px solid var(--border-color)', borderRadius: '14px', fontSize: '0.92rem', padding: '0.85rem 1.15rem' }} placeholder="ex: 77 602 67 83 ou 71 123 45 67" value={docPhone} onChange={(e) => setDocPhone(e.target.value)} />
+              <input type="text" className="form-control" style={{ background: 'var(--bg-card)', color: 'var(--text-main)', border: '1.5px solid var(--border-color)', borderRadius: '14px', fontSize: '0.92rem', padding: '0.85rem 1.15rem', width: '100%', maxWidth: '100%', minWidth: 0, boxSizing: 'border-box' }} placeholder="ex: 77 602 67 83 ou 71 123 45 67" value={docPhone} onChange={(e) => setDocPhone(e.target.value)} />
             </div>
 
             <button type="submit" className="btn w-100 fw-extrabold hover-lift text-white" style={{ background: '#059669', border: 'none', borderRadius: '14px', minHeight: '48px', fontSize: '0.94rem', padding: '0.9rem 1.5rem', boxShadow: '0 4px 16px rgba(5,150,105,0.3)' }}>
