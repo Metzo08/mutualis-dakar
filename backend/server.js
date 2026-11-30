@@ -386,6 +386,7 @@ app.use('/api/', apiLimiter);
 // 0. Citizen & Agent Authentication Endpoints
 app.post('/api/auth/citizen/login', validate(citizenLoginSchema), async (req, res) => {
   try {
+    await query('ALTER TABLE beneficiaries ADD COLUMN IF NOT EXISTS pin_changed_at TIMESTAMP DEFAULT NULL').catch(() => {});
     const { phone, pinCode } = req.body;
     if (!phone || !pinCode) {
       return res.status(400).json({ error: 'Téléphone (ou N° carte CSU) et code PIN requis.' });
@@ -431,9 +432,11 @@ app.post('/api/auth/citizen/login', validate(citizenLoginSchema), async (req, re
       }
     }
 
-    // Premier accès : si aucun PIN ni access_code n'est défini, accepter les 4 derniers chiffres du téléphone
-    // sans les figer comme pin_code permanent (mustChangePin = true indique qu'un code personnel doit être défini).
-    if (!pinValid && !storedPin && !explicitAccessCode) {
+    const hasChangedPin = Boolean(user.pin_changed_at);
+
+    // Premier accès : si l'assuré n'a pas encore personnalisé son code (pin_changed_at IS NULL),
+    // accepter les 4 derniers chiffres du téléphone pour permettre le changement obligatoire immédiat.
+    if (!pinValid && !hasChangedPin) {
       const userDigits = String(user.phone || '').replace(/[^0-9]/g, '');
       if (userDigits.length >= 4 && providedPin === userDigits.slice(-4)) {
         pinValid = true;
@@ -472,7 +475,7 @@ app.post('/api/auth/citizen/login', validate(citizenLoginSchema), async (req, re
       cmuNumber: user.cmu_number,
       status: user.status,
       photoUrl: user.photo_url,
-      mustChangePin: (!storedPin && !explicitAccessCode),
+      mustChangePin: !hasChangedPin,
       familyMembers: fRes.rows.map(f => ({
         id: f.id,
         name: f.name,
@@ -492,7 +495,7 @@ app.post('/api/auth/citizen/login', validate(citizenLoginSchema), async (req, re
     const token = jwt.sign(citizenPayload, EFFECTIVE_JWT_SECRET, { expiresIn: ACCESS_TOKEN_TTL.citizen });
     // Émet un refresh token (rotation possible côté client)
     const refreshToken = await issueRefreshToken(citizenPayload);
-    res.json({ success: true, token, refreshToken, mustChangePin: (!storedPin && !explicitAccessCode), citizen: mappedUser });
+    res.json({ success: true, token, refreshToken, mustChangePin: !hasChangedPin, citizen: mappedUser });
   } catch (err) {
     console.error('Erreur login citoyen :', err);
     res.status(500).json({ error: 'Erreur interne de connexion.' });

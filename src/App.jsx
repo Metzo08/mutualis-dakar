@@ -566,12 +566,14 @@ export default function App() {
         }
         if (fresh && fresh.cmuNumber) {
           const nextPhoto = fresh.photoUrl || null;
+          const nextMustChangePin = Boolean(fresh.mustChangePin);
           const changed =
             fresh.cmuNumber !== citizenUser.cmuNumber ||
             (fresh.firstName || '') !== (citizenUser.firstName || '') ||
             (fresh.lastName || '') !== (citizenUser.lastName || '') ||
             (fresh.phone || '') !== (citizenUser.phone || '') ||
             nextPhoto !== (citizenUser.photoUrl || null) ||
+            nextMustChangePin !== Boolean(citizenUser.mustChangePin) ||
             (fresh.status || 'active') !== (citizenUser.status || 'active');
           if (changed) {
             setCitizenUser({
@@ -588,6 +590,7 @@ export default function App() {
               packageType: fresh.packageType || citizenUser.packageType || 'individuel',
               status: fresh.status || 'active',
               photoUrl: nextPhoto,
+              mustChangePin: nextMustChangePin,
               bloodGroup: fresh.bloodGroup || '',
               familyMembers: fresh.familyMembers || fresh.dependents || citizenUser.familyMembers || [],
               role: 'citizen',
@@ -598,6 +601,58 @@ export default function App() {
       .catch(() => {});
     return () => { cancelled = true; };
   }, [citizenUser?.cmuNumber, isOffline]);
+
+  // Verrou obligatoire au 1er accès assuré : oblige le changement des 4 derniers chiffres
+  const [forceNewPin, setForceNewPin] = useState('');
+  const [forceConfirmPin, setForceConfirmPin] = useState('');
+  const [forcePinBusy, setForcePinBusy] = useState(false);
+  const [forcePinError, setForcePinError] = useState('');
+
+  const handleForcePinSubmit = async (e) => {
+    e.preventDefault();
+    if (!citizenUser || !citizenUser.cmuNumber) return;
+    setForcePinError('');
+    const desired = forceNewPin.trim();
+    if (desired.length < 4) {
+      setForcePinError('Votre nouveau mot de passe / code PIN doit contenir au moins 4 caractères.');
+      return;
+    }
+    const phoneDigits = String(citizenUser.phone || '').replace(/[^0-9]/g, '');
+    if (phoneDigits.length >= 4 && desired === phoneDigits.slice(-4)) {
+      setForcePinError('Pour votre sécurité, votre nouveau mot de passe doit être différent des 4 derniers chiffres de votre numéro de téléphone.');
+      return;
+    }
+    if (desired !== forceConfirmPin.trim()) {
+      setForcePinError('Les deux mots de passe ne correspondent pas.');
+      return;
+    }
+    setForcePinBusy(true);
+    try {
+      const token = localStorage.getItem('cmu-token') || '';
+      const res = await fetch(`${window.API_BASE_URL || ''}/api/cmu-card/${encodeURIComponent(citizenUser.cmuNumber)}/set-pin`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {})
+        },
+        body: JSON.stringify({ newPassword: desired })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error || 'Impossible d\'enregistrer votre nouveau mot de passe.');
+      }
+      if (data.token) {
+        try { localStorage.setItem('cmu-token', data.token); } catch {}
+      }
+      setCitizenUser({ ...citizenUser, mustChangePin: false });
+      setForceNewPin('');
+      setForceConfirmPin('');
+    } catch (err) {
+      setForcePinError(err.message || 'Erreur lors de l\'enregistrement du mot de passe.');
+    } finally {
+      setForcePinBusy(false);
+    }
+  };
 
   // Déconnexion globale accessible depuis la barre supérieure (mobile & desktop)
   const handleTopbarLogout = () => {
@@ -1667,6 +1722,105 @@ export default function App() {
 
       {/* Intelligent Chatbot (Bottom Right Float) */}
       <ChatbotWidget lang={lang} setView={setView} />
+
+      {/* 🔒 Modale bloquante obligatoire : changement du mot de passe / code PIN au 1er accès */}
+      {citizenUser && citizenUser.mustChangePin && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(15, 23, 42, 0.88)',
+            backdropFilter: 'blur(10px)',
+            WebkitBackdropFilter: 'blur(10px)',
+            zIndex: 999999,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '1rem',
+            overflowY: 'auto'
+          }}
+        >
+          <div
+            className="card text-left"
+            style={{
+              maxWidth: '450px',
+              width: '100%',
+              padding: '1.65rem',
+              borderRadius: '22px',
+              background: 'var(--bg-card, #ffffff)',
+              border: '2px solid #059669',
+              boxShadow: '0 24px 60px rgba(0, 0, 0, 0.45)',
+              margin: 'auto'
+            }}
+          >
+            <h4 style={{ margin: '0 0 0.45rem 0', fontWeight: 850, color: '#059669', fontSize: '1.15rem', display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+              <ProIcon name="key" size={18} color="#059669" />
+              <span>Création obligatoire de votre mot de passe</span>
+            </h4>
+            <div
+              style={{
+                background: 'rgba(245, 158, 11, 0.14)',
+                border: '1px solid rgba(217, 119, 6, 0.45)',
+                color: 'var(--text-main, #0f172a)',
+                padding: '0.7rem 0.85rem',
+                borderRadius: '12px',
+                fontSize: '0.8rem',
+                lineHeight: 1.45,
+                marginBottom: '0.9rem',
+                fontWeight: 600
+              }}
+            >
+              Premier accès détecté pour <strong>{citizenUser.firstName} {citizenUser.lastName}</strong> ({citizenUser.cmuNumber}). Pour sécuriser vos données médicales et financières, créez maintenant un nouveau mot de passe personnel différent des 4 derniers chiffres de votre téléphone.
+            </div>
+            <form onSubmit={handleForcePinSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+              <div>
+                <label className="form-label small fw-bold mb-1">Nouveau mot de passe / code PIN *</label>
+                <input
+                  type="password"
+                  className="form-control"
+                  placeholder="4 caractères minimum (différent du téléphone)"
+                  value={forceNewPin}
+                  onChange={(e) => setForceNewPin(e.target.value)}
+                  minLength={4}
+                  maxLength={64}
+                  required
+                />
+              </div>
+              <div>
+                <label className="form-label small fw-bold mb-1">Confirmer le nouveau mot de passe *</label>
+                <input
+                  type="password"
+                  className="form-control"
+                  placeholder="Répétez votre nouveau mot de passe"
+                  value={forceConfirmPin}
+                  onChange={(e) => setForceConfirmPin(e.target.value)}
+                  minLength={4}
+                  maxLength={64}
+                  required
+                />
+              </div>
+              {forcePinError && <div className="alert alert-danger py-2 px-3 mb-0 small fw-bold">{forcePinError}</div>}
+              <div className="d-flex justify-content-between align-items-center gap-2 mt-2">
+                <button
+                  type="button"
+                  className="btn btn-outline-danger btn-sm fw-bold"
+                  onClick={handleTopbarLogout}
+                  disabled={forcePinBusy}
+                >
+                  Se déconnecter
+                </button>
+                <button
+                  type="submit"
+                  className="btn btn-success text-white fw-bold px-3.5 py-2"
+                  disabled={forcePinBusy}
+                >
+                  {forcePinBusy ? 'Enregistrement…' : 'Valider et accéder'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -127,6 +127,7 @@ export default function VerifyCard({ setView = null, citizenUser = null, setCiti
 
   // Modale pour définir / modifier le mot de passe (code PIN) personnel depuis la carte QR scannée
   const [showSetPinModal, setShowSetPinModal] = useState(false);
+  const [mustChangePinNow, setMustChangePinNow] = useState(false);
   const [pinCurrentCode, setPinCurrentCode] = useState('');
   const [pinNewPassword, setPinNewPassword] = useState('');
   const [pinConfirmPassword, setPinConfirmPassword] = useState('');
@@ -157,7 +158,7 @@ export default function VerifyCard({ setView = null, citizenUser = null, setCiti
     setUnlocking(true);
     setAccessCodeError('');
     try {
-      const apiBase = (typeof window !== 'undefined' && window.API_BASE_URL) ? window.API_BASE_URL : '';
+      const apiBase = (typeof window !== 'undefined' && typeof window.API_BASE_URL === 'string') ? window.API_BASE_URL : '';
       const res = await fetch(`${apiBase}/api/cmu-card/${encodeURIComponent(result.cmuNumber)}/unlock`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -168,9 +169,23 @@ export default function VerifyCard({ setView = null, citizenUser = null, setCiti
         if (data.token) {
           try { localStorage.setItem('cmu-token', data.token); } catch {}
         }
+        setAccessCodeInput('');
+
+        // Premier accès détecté : obliger immédiatement l'assuré à personnaliser son mot de passe
+        // avant d'ouvrir son espace santé / dossier médical.
+        if (data.mustChangePin) {
+          setPinCurrentCode(code);
+          setPinNewPassword('');
+          setPinConfirmPassword('');
+          setPinError('');
+          setPinSuccess('');
+          setMustChangePinNow(true);
+          setShowSetPinModal(true);
+          return;
+        }
+
         try { sessionStorage.setItem(`cmu-unlocked-${result.cmuNumber}`, '1'); } catch {}
         setUnlockedCmu(result.cmuNumber);
-        setAccessCodeInput('');
         if (typeof setCitizenUser === 'function') {
           setCitizenUser({
             id: result.id || result.cmuNumber,
@@ -185,6 +200,7 @@ export default function VerifyCard({ setView = null, citizenUser = null, setCiti
             photoUrl: result.photoUrl || null,
             bloodGroup: result.bloodGroup || '',
             familyMembers: result.familyMembers || result.dependents || [],
+            mustChangePin: false,
             role: 'citizen'
           });
         }
@@ -192,15 +208,7 @@ export default function VerifyCard({ setView = null, citizenUser = null, setCiti
         setAccessCodeError(data.error || "Code d'accès incorrect. Demandez votre code à votre agent MSD.");
       }
     } catch {
-      // Fallback hors-ligne : si le backend est injoignable, vérifier les 4 derniers chiffres du téléphone
-      const phoneDigits = String(result.phone || '').replace(/[^0-9]/g, '');
-      if (phoneDigits.length >= 4 && code === phoneDigits.slice(-4)) {
-        try { sessionStorage.setItem(`cmu-unlocked-${result.cmuNumber}`, '1'); } catch {}
-        setUnlockedCmu(result.cmuNumber);
-        setAccessCodeInput('');
-      } else {
-        setAccessCodeError("Impossible de joindre le serveur. Vérifiez votre code ou votre connexion.");
-      }
+      setAccessCodeError("Impossible de joindre le serveur. Vérifiez votre connexion internet.");
     } finally {
       setUnlocking(false);
     }
@@ -217,6 +225,11 @@ export default function VerifyCard({ setView = null, citizenUser = null, setCiti
       setPinError('Votre nouveau mot de passe / code PIN doit contenir au moins 4 caractères.');
       return;
     }
+    const phoneDigits = String(result.phone || '').replace(/[^0-9]/g, '');
+    if (phoneDigits.length >= 4 && desired === phoneDigits.slice(-4)) {
+      setPinError('Pour votre sécurité, choisissez un mot de passe différent des 4 derniers chiffres de votre numéro de téléphone.');
+      return;
+    }
     if (desired !== pinConfirmPassword.trim()) {
       setPinError('Les deux mots de passe ne correspondent pas.');
       return;
@@ -224,7 +237,7 @@ export default function VerifyCard({ setView = null, citizenUser = null, setCiti
 
     setPinSaving(true);
     try {
-      const apiBase = (typeof window !== 'undefined' && window.API_BASE_URL) ? window.API_BASE_URL : '';
+      const apiBase = (typeof window !== 'undefined' && typeof window.API_BASE_URL === 'string') ? window.API_BASE_URL : '';
       const token = localStorage.getItem('cmu-token') || '';
       const res = await fetch(`${apiBase}/api/cmu-card/${encodeURIComponent(result.cmuNumber)}/set-pin`, {
         method: 'POST',
@@ -247,6 +260,7 @@ export default function VerifyCard({ setView = null, citizenUser = null, setCiti
       }
       try { sessionStorage.setItem(`cmu-unlocked-${result.cmuNumber}`, '1'); } catch {}
       setUnlockedCmu(result.cmuNumber);
+      setMustChangePinNow(false);
       if (typeof setCitizenUser === 'function') {
         setCitizenUser({
           id: result.id || result.cmuNumber,
@@ -261,6 +275,7 @@ export default function VerifyCard({ setView = null, citizenUser = null, setCiti
           photoUrl: result.photoUrl || null,
           bloodGroup: result.bloodGroup || '',
           familyMembers: result.familyMembers || result.dependents || [],
+          mustChangePin: false,
           role: 'citizen'
         });
       }
@@ -268,11 +283,11 @@ export default function VerifyCard({ setView = null, citizenUser = null, setCiti
       setPinCurrentCode('');
       setPinNewPassword('');
       setPinConfirmPassword('');
-      setActionSuccess('Votre mot de passe personnel a été enregistré. Vous pouvez désormais vous connecter à votre espace assuré.');
+      setActionSuccess('Votre mot de passe personnel est activé. Votre espace assuré est maintenant déverrouillé et sécurisé.');
       setTimeout(() => {
         setShowSetPinModal(false);
         setPinSuccess('');
-      }, 1400);
+      }, 1200);
     } catch (err) {
       setPinError(err.message || 'Erreur lors de la mise à jour du mot de passe.');
     } finally {
@@ -1442,7 +1457,7 @@ export default function VerifyCard({ setView = null, citizenUser = null, setCiti
             </form>
 
             <div style={{ marginTop: '1rem', paddingTop: '0.85rem', borderTop: '1px solid var(--border-color, #e2e8f0)', textAlign: 'center', fontSize: '0.76rem', color: 'var(--text-sub, #64748b)', lineHeight: 1.5 }}>
-              <div><ProIcon name="lightbulb" /> Code remis par votre agent MSD (ou 4 derniers chiffres de votre téléphone si premier accès).</div>
+              <div><ProIcon name="lightbulb" /> 1er accès ? Saisissez les 4 derniers chiffres de votre téléphone portable : il vous sera immédiatement demandé de créer votre mot de passe personnel.</div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem', marginTop: '0.7rem' }}>
                 <button
                   type="button"
@@ -2615,7 +2630,7 @@ export default function VerifyCard({ setView = null, citizenUser = null, setCiti
                 </button>
               </form>
               <small className="text-muted d-block mt-3" style={{ fontSize: '0.78rem' }}>
-                <ProIcon name="lightbulb" /> Code remis par votre agent MSD (ou 4 derniers chiffres de votre téléphone si premier accès).
+                <ProIcon name="lightbulb" /> 1er accès ? Saisissez les 4 derniers chiffres de votre téléphone portable : il vous sera immédiatement demandé de créer votre mot de passe personnel.
               </small>
             </div>
           ) : (
@@ -4080,7 +4095,7 @@ export default function VerifyCard({ setView = null, citizenUser = null, setCiti
             padding: '1rem',
             overflowY: 'auto'
           }}
-          onClick={() => setShowSetPinModal(false)}
+          onClick={() => { if (!mustChangePinNow) setShowSetPinModal(false); }}
         >
           <div
             className="card text-left"
@@ -4096,22 +4111,41 @@ export default function VerifyCard({ setView = null, citizenUser = null, setCiti
             }}
             onClick={(e) => e.stopPropagation()}
           >
-            <button
-              type="button"
-              onClick={() => setShowSetPinModal(false)}
-              style={{ position: 'absolute', top: '14px', right: '14px', width: '34px', height: '34px', borderRadius: '50%', border: '1px solid var(--border-color, #e2e8f0)', background: 'var(--bg-card-subtle, #f8fafc)', color: 'var(--text-main, #0f172a)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
-            >
-              <ProIcon name="x" size={15} />
-            </button>
+            {!mustChangePinNow && (
+              <button
+                type="button"
+                onClick={() => setShowSetPinModal(false)}
+                style={{ position: 'absolute', top: '14px', right: '14px', width: '34px', height: '34px', borderRadius: '50%', border: '1px solid var(--border-color, #e2e8f0)', background: 'var(--bg-card-subtle, #f8fafc)', color: 'var(--text-main, #0f172a)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+              >
+                <ProIcon name="x" size={15} />
+              </button>
+            )}
             <h4 style={{ margin: '0 0 0.4rem 0', fontWeight: 800, color: '#059669', fontSize: '1.2rem' }}>
-              <ProIcon name="key" size={18} /> Mon mot de passe / code PIN
+              <ProIcon name="key" size={18} /> {mustChangePinNow ? 'Création obligatoire de votre mot de passe' : 'Mon mot de passe / code PIN'}
             </h4>
+            {mustChangePinNow && (
+              <div
+                style={{
+                  background: 'rgba(245, 158, 11, 0.14)',
+                  border: '1px solid rgba(217, 119, 6, 0.45)',
+                  color: 'var(--text-main, #0f172a)',
+                  padding: '0.7rem 0.85rem',
+                  borderRadius: '12px',
+                  fontSize: '0.8rem',
+                  lineHeight: 1.45,
+                  marginBottom: '0.85rem',
+                  fontWeight: 600
+                }}
+              >
+                Premier accès détecté : les 4 derniers chiffres de votre téléphone sont visibles sur votre carte. Choisissez maintenant un nouveau mot de passe ou code PIN secret (différent de ces 4 chiffres) pour protéger définitivement votre espace santé.
+              </div>
+            )}
             <p style={{ fontSize: '0.82rem', color: 'var(--text-sub, #475569)', marginBottom: '1.25rem', lineHeight: 1.45 }}>
               Personnalisez votre mot de passe (ou code PIN de 4 caractères minimum) pour accéder à tout moment à votre espace assuré <strong>{result.cmuNumber}</strong>.
             </p>
 
             <form onSubmit={handleSetPersonalPin} style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
-              {!isMobileSpaceUnlocked && (
+              {!isMobileSpaceUnlocked && !pinCurrentCode && (
                 <div>
                   <label className="form-label small fw-bold mb-1">Code actuel (ou 4 derniers chiffres du téléphone)</label>
                   <input
@@ -4153,7 +4187,9 @@ export default function VerifyCard({ setView = null, citizenUser = null, setCiti
               {pinError && <div className="alert alert-danger py-2 px-3 mb-0 small fw-bold">{pinError}</div>}
               {pinSuccess && <div className="alert alert-success py-2 px-3 mb-0 small fw-bold">{pinSuccess}</div>}
               <div className="d-flex justify-content-end gap-2 mt-2">
-                <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => setShowSetPinModal(false)}>Annuler</button>
+                {!mustChangePinNow && (
+                  <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => setShowSetPinModal(false)}>Annuler</button>
+                )}
                 <button type="submit" className="btn btn-success text-white btn-sm fw-bold px-3" style={{ background: '#059669', borderColor: '#059669' }} disabled={pinSaving}>
                   {pinSaving ? 'Enregistrement...' : 'Enregistrer mon mot de passe'}
                 </button>

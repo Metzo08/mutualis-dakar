@@ -117,6 +117,7 @@ const createTablesQuery = `
     cmu_number VARCHAR(100),
     status VARCHAR(50) DEFAULT 'pending',
     pin_code VARCHAR(255) DEFAULT NULL,
+    pin_changed_at TIMESTAMP DEFAULT NULL,
     photo_url TEXT,
     sponsor_phone VARCHAR(50),
     school_name VARCHAR(255),

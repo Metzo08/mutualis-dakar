@@ -5,7 +5,7 @@ const express = require('express');
 const { query } = require('./db');
 const { validate } = require('./validateMiddleware');
 const { parsePagination } = require('./pagination');
-const { authenticateToken, requireRole, normalizeRole } = require('./rbac');
+const { authenticateToken, requireRole, normalizeRole, JWT_SECRET } = require('./rbac');
 const {
   claimCreateSchema,
   claimStatusSchema,
@@ -15,6 +15,16 @@ const {
 } = require('./validators');
 
 const router = express.Router();
+
+let pinChangedColReady = false;
+async function ensurePinChangedColumn() {
+  if (pinChangedColReady) return;
+  try {
+    await query('ALTER TABLE beneficiaries ADD COLUMN IF NOT EXISTS pin_changed_at TIMESTAMP DEFAULT NULL');
+    await query('ALTER TABLE beneficiaries ADD COLUMN IF NOT EXISTS access_code VARCHAR(32)');
+    pinChangedColReady = true;
+  } catch { /* ignore */ }
+}
 
 // ============================================================================
 // PROGRAMMES CSU (gratuités nationales)
@@ -271,6 +281,7 @@ router.get('/api/notifications', authenticateToken, async (req, res) => {
 // Vérification publique d'une carte CMU par son numéro (pour les structures de soins & espace mobile assuré)
 router.get('/api/cmu-card/:cmuNumber', async (req, res) => {
   try {
+    await ensurePinChangedColumn();
     const rawParam = decodeURIComponent(String(req.params.cmuNumber || '')).trim();
     const cleanCode = rawParam.split('?')[0].trim();
     const upperCode = cleanCode.toUpperCase();
@@ -421,6 +432,7 @@ router.get('/api/cmu-card/:cmuNumber', async (req, res) => {
       adherentCode: b.numero_adherent || b.cmu_number || b.cmuNumber || cleanCode,
       schoolName: b.school_name || b.schoolName || '',
       photoUrl: b.photo_url || b.photoUrl || null,
+      mustChangePin: !b.pin_changed_at,
       familyMembers: normalizedFamily,
       dependents: normalizedFamily,
       minorDependents: normalizedFamily.filter((f) => !f.isMajor),
@@ -440,6 +452,7 @@ router.get('/api/cmu-card/:cmuNumber', async (req, res) => {
 // Vérifie le code d'accès personnel (pin_code bcrypt/legacy ou code temporaire émis par l'agent MSD)
 router.post('/api/cmu-card/:cmuNumber/unlock', async (req, res) => {
   try {
+    await ensurePinChangedColumn();
     const bcrypt = require('bcrypt');
     const jwt = require('jsonwebtoken');
     const rawParam = decodeURIComponent(String(req.params.cmuNumber || '')).trim();
@@ -526,9 +539,11 @@ router.post('/api/cmu-card/:cmuNumber/unlock', async (req, res) => {
       } catch { /* table absente sur anciennes DB */ }
     }
 
-    // 4. Premier accès : tant qu'aucun PIN personnel (storedPin) ni access_code explicite n'a été défini,
-    // accepter les 4 derniers chiffres du téléphone de l'assuré (désactivé dès qu'un code personnel est choisi)
-    if (!valid && !explicitAccessCode && !storedPin) {
+    const hasChangedPin = Boolean(b.pin_changed_at);
+
+    // 4. Premier accès : tant que l'assuré n'a pas encore défini son mot de passe personnel (pin_changed_at IS NULL),
+    // accepter les 4 derniers chiffres du téléphone pour le premier déverrouillage (puis changement obligatoire)
+    if (!valid && !hasChangedPin) {
       const phoneDigits = String(b.phone || '').replace(/[^0-9]/g, '');
       if (phoneDigits.length >= 4 && accessCode === phoneDigits.slice(-4)) {
         valid = true;
@@ -542,7 +557,6 @@ router.post('/api/cmu-card/:cmuNumber/unlock', async (req, res) => {
       });
     }
 
-    const secret = process.env.JWT_SECRET || 'senmutuelles-secret-key-2026';
     const token = jwt.sign(
       {
         id: b.id,
@@ -550,14 +564,14 @@ router.post('/api/cmu-card/:cmuNumber/unlock', async (req, res) => {
         phone: b.phone || '',
         role: 'citizen'
       },
-      secret,
+      JWT_SECRET,
       { expiresIn: '12h' }
     );
 
     return res.json({
       ok: true,
       unlocked: true,
-      mustChangePin: (!storedPin && !explicitAccessCode),
+      mustChangePin: !hasChangedPin,
       token,
       cmuNumber: b.cmu_number || b.cmuNumber || cleanCode
     });
@@ -570,6 +584,7 @@ router.post('/api/cmu-card/:cmuNumber/unlock', async (req, res) => {
 // Définition / modification du code d'accès (mot de passe / PIN) par l'assuré depuis sa carte QR scannée
 router.post('/api/cmu-card/:cmuNumber/set-pin', async (req, res) => {
   try {
+    await ensurePinChangedColumn();
     const bcrypt = require('bcrypt');
     const jwt = require('jsonwebtoken');
     const rawParam = decodeURIComponent(String(req.params.cmuNumber || '')).trim();
@@ -600,8 +615,6 @@ router.post('/api/cmu-card/:cmuNumber/set-pin', async (req, res) => {
       return res.status(404).json({ ok: false, error: 'Carte assuré introuvable.' });
     }
     const b = bRes.rows[0];
-    const secret = process.env.JWT_SECRET || 'senmutuelles-secret-key-2026';
-
     let authorized = false;
 
     // 1. Autorisation via le jeton Bearer délivré juste après le déverrouillage de la carte QR
@@ -609,7 +622,7 @@ router.post('/api/cmu-card/:cmuNumber/set-pin', async (req, res) => {
     const bearer = authHeader && authHeader.split(' ')[1];
     if (bearer) {
       try {
-        const decoded = jwt.verify(bearer, secret);
+        const decoded = jwt.verify(bearer, JWT_SECRET);
         const tokenCmu = String(decoded.cmuNumber || '').trim().toUpperCase();
         const dbCmu = String(b.cmu_number || '').trim().toUpperCase();
         if ((decoded.id && Number(decoded.id) === Number(b.id)) || (tokenCmu && tokenCmu === dbCmu)) {
@@ -618,7 +631,7 @@ router.post('/api/cmu-card/:cmuNumber/set-pin', async (req, res) => {
       } catch { /* fallback sur currentCode */ }
     }
 
-    // 2. Sinon, vérification via l'ancien code / code MSD / 4 derniers chiffres du téléphone (premier accès)
+    // 2. Sinon, vérification via l'ancien code / code MSD / 4 derniers chiffres du téléphone (si premier accès)
     if (!authorized && currentCode) {
       const provided = String(currentCode).trim();
       const explicitAccessCode = String(b.access_code || '').trim();
@@ -632,7 +645,8 @@ router.post('/api/cmu-card/:cmuNumber/set-pin', async (req, res) => {
         } else {
           authorized = String(storedPin).trim().toUpperCase() === provided.toUpperCase();
         }
-      } else {
+      }
+      if (!authorized && !b.pin_changed_at) {
         const phoneDigits = String(b.phone || '').replace(/[^0-9]/g, '');
         if (phoneDigits.length >= 4 && provided === phoneDigits.slice(-4)) {
           authorized = true;
@@ -647,16 +661,25 @@ router.post('/api/cmu-card/:cmuNumber/set-pin', async (req, res) => {
       });
     }
 
+    // Interdire de conserver les 4 derniers chiffres du numéro de téléphone comme mot de passe personnel
+    const phoneDigits = String(b.phone || '').replace(/[^0-9]/g, '');
+    if (phoneDigits.length >= 4 && desiredSecret === phoneDigits.slice(-4)) {
+      return res.status(400).json({
+        ok: false,
+        error: 'Pour votre sécurité, votre nouveau mot de passe doit être différent des 4 derniers chiffres de votre numéro de téléphone (visibles sur votre carte).'
+      });
+    }
+
     const salt = await bcrypt.genSalt(10);
     const hashed = await bcrypt.hash(desiredSecret, salt);
 
     await query(
       `UPDATE beneficiaries
-       SET pin_code = $1, access_code = NULL
+       SET pin_code = $1, access_code = NULL, pin_changed_at = NOW()
        WHERE id = $2`,
       [hashed, b.id]
     ).catch(async () => {
-      await query('UPDATE beneficiaries SET pin_code = $1 WHERE id = $2', [hashed, b.id]);
+      await query('UPDATE beneficiaries SET pin_code = $1, pin_changed_at = NOW() WHERE id = $2', [hashed, b.id]);
     });
 
     const freshToken = jwt.sign(
@@ -666,12 +689,13 @@ router.post('/api/cmu-card/:cmuNumber/set-pin', async (req, res) => {
         phone: b.phone || '',
         role: 'citizen'
       },
-      secret,
+      JWT_SECRET,
       { expiresIn: '12h' }
     );
 
     return res.json({
       ok: true,
+      mustChangePin: false,
       token: freshToken,
       cmuNumber: b.cmu_number || cleanCode,
       message: 'Votre mot de passe / code PIN personnel a été enregistré. Vous pouvez désormais vous connecter à votre espace assuré.'

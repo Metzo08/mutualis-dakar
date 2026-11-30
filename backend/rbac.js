@@ -41,4 +41,4 @@ function requireRole(...roles) {
   };
 }
 
-module.exports = { authenticateToken, requireRole, normalizeRole };
+module.exports = { authenticateToken, requireRole, normalizeRole, JWT_SECRET };

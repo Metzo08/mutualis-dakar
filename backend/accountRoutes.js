@@ -347,6 +347,7 @@ router.patch('/api/accounts/:cmuNumber', async (req, res) => {
 async function ensureAccessCodeColumn() {
   try {
     await query('ALTER TABLE beneficiaries ADD COLUMN IF NOT EXISTS access_code VARCHAR(32)');
+    await query('ALTER TABLE beneficiaries ADD COLUMN IF NOT EXISTS pin_changed_at TIMESTAMP DEFAULT NULL');
   } catch { /* ignore si DB lecture seule ou déjà créée */ }
 }
 
@@ -403,7 +404,7 @@ router.post('/api/accounts/:cmuNumber/access-code', async (req, res) => {
     const newCode = customCode || generateSixDigitCode();
     const bcrypt = require('bcrypt');
     const hashed = await bcrypt.hash(newCode, 10);
-    await query('UPDATE beneficiaries SET access_code = $1, pin_code = $2 WHERE cmu_number = $3', [newCode, hashed, canonicalCmu]);
+    await query('UPDATE beneficiaries SET access_code = $1, pin_code = $2, pin_changed_at = NULL WHERE cmu_number = $3', [newCode, hashed, canonicalCmu]);
     await recordAudit({
       action: 'CODE_ACCES_MODIFIE',
       actor: actorOf(req.user),
