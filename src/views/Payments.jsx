@@ -39,7 +39,8 @@ function formatProperCase(str) {
 export default function Payments({ 
   citizenUser = null, 
   agentUser = null, 
-  portalMode = 'citizen'
+  portalMode = 'citizen',
+  setView = null
 }) {
   const [activeTab, setActiveTab] = useState('cotisation'); // 'cotisation' | 'sponsoring' | 'history'
   

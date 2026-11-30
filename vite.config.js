@@ -21,6 +21,7 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
+      manifestFilename: 'manifest-v2.webmanifest',
       includeAssets: ['favicon-sphere-v2.png', 'robots.txt', 'apple-touch-icon-v2.png', 'senmutuelles-app-192.png', 'senmutuelles-app-512.png', 'senmutuelles-app-maskable-512.png', 'senmutuelles-sphere.png'],
       manifest: {
         name: 'SenMutuelles — Portail CMU',

@@ -1626,39 +1626,6 @@ export default function VerifyCard({ setView = null, citizenUser = null, setCiti
               </label>
             </div>
 
-            {/* SELECTION RAPIDE DE TEST POUR DÉMONSTRATION EN UN CLIC */}
-            <div className="pt-2 border-top text-start" style={{ borderColor: 'var(--border-color)' }}>
-              <small className="text-muted fw-bold d-block mb-1.5" style={{ fontSize: '0.76rem' }}>
-                <ProIcon name="flask" /> Ou simulez le scan d'une carte de test :
-              </small>
-              <div className="d-flex flex-wrap gap-1.5">
-                <button
-                  type="button"
-                  className="btn btn-sm btn-light border fw-bold text-success"
-                  style={{ fontSize: '0.75rem', borderRadius: '8px' }}
-                  onClick={() => handleDecoded('DKR_2600027.0')}
-                >
-                  Ursule diame (DKR_2600027.0)
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-sm btn-light border fw-bold text-success"
-                  style={{ fontSize: '0.75rem', borderRadius: '8px' }}
-                  onClick={() => handleDecoded('DKR_2600011.0')}
-                >
-                  Bineta sow (DKR_2600011.0)
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-sm btn-light border fw-bold text-success"
-                  style={{ fontSize: '0.75rem', borderRadius: '8px' }}
-                  onClick={() => handleDecoded('CMU-DKR-2026-4401')}
-                >
-                  Fatou diop
-                </button>
-              </div>
-            </div>
-
             <canvas ref={canvasScanRef} style={{ display: 'none' }}></canvas>
 
             <div className="mt-3 d-flex gap-2 justify-content-center">
