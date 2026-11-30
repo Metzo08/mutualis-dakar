@@ -329,6 +329,16 @@ export default function CardStudio({ lang = 'fr', setView = null }) {
   const [qrCodePayload, setQrCodePayload] = useState(null);
   const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
   const [showQrInspector, setShowQrInspector] = useState(false);
+  const [previewZoom, setPreviewZoom] = useState(1.35);
+  const [viewportW, setViewportW] = useState(() => (typeof window !== 'undefined' ? window.innerWidth : 1280));
+  useEffect(() => {
+    const onResize = () => setViewportW(window.innerWidth);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+  const effectiveScale = Math.max(0.58, Math.min(previewZoom, (viewportW - 64) / 520));
+  const scaledW = Math.round(520 * effectiveScale);
+  const scaledH = Math.round(328 * effectiveScale);
 
   // Personnalisation « parrain / Mairie » : logos des sponsors solidaires apposés
   // sur les cartes. Les logos sont stockés dans beneficiaries.sponsor_logo via
@@ -2333,6 +2343,17 @@ const safeProgram = CARD_PROGRAMS[nextProgram] ? nextProgram : 'CLASSIC';
     }
   };
 
+  // Réinitialise l'échelle d'aperçu à 1:1 dans le clone html2canvas pour un export 600 DPI exact
+  const resetCloneCardScale = (clonedDoc) => {
+    clonedDoc.querySelectorAll('[data-card-scale-inner]').forEach((el) => {
+      el.style.transform = 'none';
+    });
+    clonedDoc.querySelectorAll('[data-card-scale-stage]').forEach((el) => {
+      el.style.width = '520px';
+      el.style.height = '328px';
+    });
+  };
+
   // Téléchargement PNG Ultra-Haute Définition (600 DPI pour imprimante PVC Epson L8050)
   const handleDownloadPng = async (side = 'BOTH') => {
     if (!rectoRef.current || !versoRef.current) {
@@ -2353,7 +2374,8 @@ const safeProgram = CARD_PROGRAMS[nextProgram] ? nextProgram : 'CLASSIC';
           backgroundColor: '#ffffff',
           logging: false,
           imageTimeout: 15000,
-          windowWidth: 1200
+          windowWidth: 1200,
+          onclone: resetCloneCardScale
         });
         const linkRecto = document.createElement('a');
         linkRecto.download = `carte_csu_recto_${cmuCode}_${safeName}_600dpi.png`;
@@ -2374,7 +2396,8 @@ const safeProgram = CARD_PROGRAMS[nextProgram] ? nextProgram : 'CLASSIC';
           backgroundColor: '#ffffff',
           logging: false,
           imageTimeout: 15000,
-          windowWidth: 1200
+          windowWidth: 1200,
+          onclone: resetCloneCardScale
         });
         const linkVerso = document.createElement('a');
         linkVerso.download = `carte_csu_verso_${cmuCode}_${safeName}_600dpi.png`;
@@ -2406,7 +2429,8 @@ const safeProgram = CARD_PROGRAMS[nextProgram] ? nextProgram : 'CLASSIC';
         backgroundColor: '#ffffff',
         logging: false,
         imageTimeout: 15000,
-        windowWidth: 1200
+        windowWidth: 1200,
+        onclone: resetCloneCardScale
       });
 
       // Capture haute résolution Verso
@@ -2417,7 +2441,8 @@ const safeProgram = CARD_PROGRAMS[nextProgram] ? nextProgram : 'CLASSIC';
         backgroundColor: '#ffffff',
         logging: false,
         imageTimeout: 15000,
-        windowWidth: 1200
+        windowWidth: 1200,
+        onclone: resetCloneCardScale
       });
 
       const imgRecto = canvasRecto.toDataURL('image/png', 1.0);
@@ -4311,13 +4336,35 @@ const safeProgram = CARD_PROGRAMS[nextProgram] ? nextProgram : 'CLASSIC';
           </div>
         </div>
 
+        {/* Sélecteur d'échelle d'aperçu homothétique (100% / 135% Grand HD / 150% Très grand) */}
+        <div className="d-flex align-items-center justify-content-center flex-wrap gap-2 mb-4">
+          <span style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--text-sub)' }}>
+            Taille de l&apos;aperçu :
+          </span>
+          {[
+            { label: '100% (Standard)', val: 1 },
+            { label: '135% (Grand HD)', val: 1.35 },
+            { label: '150% (Très grand)', val: 1.5 },
+          ].map((opt) => (
+            <button
+              key={opt.val}
+              type="button"
+              className={`btn btn-sm fw-bold ${previewZoom === opt.val ? 'btn-success text-white' : 'btn-outline-secondary'}`}
+              style={{ borderRadius: '8px', fontSize: '0.78rem' }}
+              onClick={() => setPreviewZoom(opt.val)}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+
         {/* CARTES RECTO ET VERSO UNAMUSC */}
-        {/* RECTO AU-DESSUS, VERSO EN DESSOUS (disposition verticale — cartes grand format 640×404px très lisibles) */}
+        {/* RECTO AU-DESSUS, VERSO EN DESSOUS (mise en page d'origine 520x328px agrandie homothétiquement) */}
         <div className="d-flex flex-column align-items-center gap-5">
 
           {/* RECTO (PAGE 1 DU PDF) — PHOTO À DROITE, ÉPURÉ SANS AUCUN TRAIT NI ENCADRÉ PARASITE */}
           <div className="d-flex flex-column align-items-center w-100">
-            <div className="d-flex align-items-center justify-content-between w-100 mb-3 px-2 flex-wrap gap-2" style={{ maxWidth: '640px' }}>
+            <div className="d-flex align-items-center justify-content-between w-100 mb-3 px-2 flex-wrap gap-2" style={{ maxWidth: `${scaledW}px` }}>
               <h6 className="fw-extrabold text-sub mb-0" style={{ fontSize: '0.95rem' }}><ProIcon name="file-text" /> Recto (page 1 du PDF / Face pvc)</h6>
               <div className="d-flex gap-2">
                 <button
@@ -4343,18 +4390,35 @@ const safeProgram = CARD_PROGRAMS[nextProgram] ? nextProgram : 'CLASSIC';
               </div>
             </div>
 
-            <div style={{ width: '100%', overflowX: 'auto', display: 'flex', justifyContent: 'center', paddingBottom: '4px' }}>
+            <div
+              data-card-scale-stage
+              style={{
+                width: `${scaledW}px`,
+                height: `${scaledH}px`,
+                position: 'relative',
+                margin: '0 auto',
+                flexShrink: 0,
+              }}
+            >
+            <div
+              data-card-scale-inner
+              style={{
+                width: '520px',
+                height: '328px',
+                transform: `scale(${effectiveScale})`,
+                transformOrigin: 'top left',
+              }}
+            >
             <div
               ref={rectoRef}
               className="cni-physical-card-preview studio-card-surface"
               style={{
-                width: '640px',
-                height: '404px',
-                flexShrink: 0,
-                borderRadius: '20px',
+                width: '520px',
+                height: '328px',
+                borderRadius: '18px',
                 background: '#ffffff', // FOND BLANC PUR EXIGÉ EN MODE CLAIR ET SOMBRE
                 color: '#0f172a',
-                padding: '14px 20px',
+                padding: '12px 16px',
                 position: 'relative',
                 boxShadow: '0 16px 45px rgba(0,0,0,0.25)',
                 overflow: 'hidden',
@@ -4392,24 +4456,24 @@ const safeProgram = CARD_PROGRAMS[nextProgram] ? nextProgram : 'CLASSIC';
                 // contenu (qui Est plus court).
                 <div style={{ position: 'relative', zIndex: 1, height: '100%' }}>
               {/* En-tête Officiel Recto : Logo MSD ÉMETTRICE (GAUCHE, dynamique) | Drapeau + République du Sénégal + Union (CENTRE) | Logo SEN-CSU (DROITE) */}
-              <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', width: '100%', marginBottom: '5px', minHeight: '56px' }}>
+              <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', width: '100%', marginBottom: '4px', minHeight: '38px' }}>
                 {/* Bloc GAUCHE : Logo de la MSD émettrice (dynamique selon le département du bénéficiaire) */}
                 <div style={{ flexShrink: 0, display: 'flex', alignItems: 'center' }}>
                   <img
                     src={getMsdLogo(cardData.unionCode)}
                     onError={(e) => { e.target.onerror = null; e.target.src = '/logo_unamusc.png'; }}
                     alt={cardData.unionName}
-                    style={{ height: '56px', width: 'auto', objectFit: 'contain', display: 'block' }}
+                    style={{ height: '36px', width: 'auto', objectFit: 'contain', display: 'block' }}
                   />
                 </div>
 
                 {/* Bloc CENTRE : Drapeau du Sénégal au-dessus + Texte République du Sénégal juste en-dessous */}
-                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textAlign: 'center', flex: 1, padding: '0 10px', minWidth: 0 }}>
-                  <SenegalFlagSvg style={{ height: '21px', width: '32px', marginBottom: '3px', flexShrink: 0 }} />
-                  <div style={{ fontSize: '0.72rem', fontWeight: '900', letterSpacing: '0.03em', color: '#064e3b', textTransform: 'none', lineHeight: 1.05 }}>
+                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textAlign: 'center', flex: 1, padding: '0 8px', minWidth: 0 }}>
+                  <SenegalFlagSvg style={{ height: '14px', width: '22px', marginBottom: '2px', flexShrink: 0 }} />
+                  <div style={{ fontSize: '0.48rem', fontWeight: '900', letterSpacing: '0.04em', color: '#064e3b', textTransform: 'none', lineHeight: 1 }}>
                     République du Sénégal
                   </div>
-                  <div style={{ fontSize: '1.04rem', fontWeight: '900', color: '#047857', letterSpacing: '-0.01em', textTransform: 'none', lineHeight: 1.1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', width: '100%' }}>
+                  <div style={{ fontSize: '0.74rem', fontWeight: '900', color: '#047857', letterSpacing: '-0.01em', textTransform: 'none', lineHeight: 1.1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', width: '100%' }}>
                     {cardData.unionName}
                   </div>
                 </div>
@@ -4420,27 +4484,27 @@ const safeProgram = CARD_PROGRAMS[nextProgram] ? nextProgram : 'CLASSIC';
                     src="/sencsu_logo.png"
                     onError={(e) => { e.target.onerror = null; e.target.src = '/logo_csu_official.png'; }}
                     alt="Logo SEN-CSU Sénégal"
-                    style={{ height: '56px', width: 'auto', objectFit: 'contain', display: 'block' }}
+                    style={{ height: '36px', width: 'auto', objectFit: 'contain', display: 'block' }}
                   />
                 </div>
               </div>
 
               {/* Ruban Tricolore Sénégalais (Vert, Jaune, Rouge) */}
-              <div style={{ height: '4px', background: 'linear-gradient(90deg, #00853f 0%, #fdef42 50%, #e31b23 100%)', borderRadius: '2px', marginBottom: '7px' }}></div>
+              <div style={{ height: '3px', background: 'linear-gradient(90deg, #00853f 0%, #fdef42 50%, #e31b23 100%)', borderRadius: '2px', marginBottom: '5px' }}></div>
 
               {/* Ligne Code bénéficiaire: & CARTE NATIONALE CSU (Code Bénéficiaire Centré & Agrandie) */}
-              <div style={{ marginBottom: '7px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px' }}>
-                <div style={{ fontSize: '0.74rem', color: '#475569', fontWeight: '800', whiteSpace: 'nowrap' }}>
-                  Code bénéficiaire :
+              <div style={{ marginBottom: '6px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+                <div style={{ fontSize: '0.54rem', color: '#64748b', fontWeight: '800', whiteSpace: 'nowrap' }}>
+                  Code bénéficiaire:
                 </div>
                 <div style={{ flex: 1, display: 'flex', justifyContent: 'center' }}>
                   <span style={{
                     background: '#f0fdf4',
-                    padding: '3px 16px',
-                    borderRadius: '9px',
+                    padding: '2px 14px',
+                    borderRadius: '8px',
                     border: '1.5px solid #059669',
                     color: '#047857',
-                    fontSize: '1.36rem',
+                    fontSize: '1.10rem',
                     fontWeight: '900',
                     letterSpacing: '0.04em',
                     fontFamily: 'monospace, sans-serif',
@@ -4450,28 +4514,28 @@ const safeProgram = CARD_PROGRAMS[nextProgram] ? nextProgram : 'CLASSIC';
                     {cardData.cmuNumber}
                   </span>
                 </div>
-                <div style={{ fontSize: '0.78rem', color: '#047857', fontWeight: '900', textTransform: 'none', letterSpacing: '0.04em', whiteSpace: 'nowrap' }}>
+                <div style={{ fontSize: '0.58rem', color: '#047857', fontWeight: '900', textTransform: 'none', letterSpacing: '0.06em', whiteSpace: 'nowrap' }}>
                   Carte nationale CSU
                 </div>
               </div>
 
               {/* Contenu Principal Recto (Textes à gauche, Photo à DROITE, REMPLISSAGE PARFAIT DE L'ESPACE) */}
-              <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'stretch', justifyContent: 'space-between', gap: '18px' }}>
+              <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'stretch', justifyContent: 'space-between', gap: '16px' }}>
 
-                {/* Colonne Gauche (Données de l'assuré - Agrandies et Ultra-Lisibles) */}
+                {/* Colonne Gauche (Données de l'assuré - Équilibrées, Aérées et Parfaitement Lisibles) */}
                 <div style={{ flex: 1, minWidth: 0, paddingBottom: '0px' }}>
 
                   {/* Prénom & Nom */}
-                  <div style={{ display: 'flex', gap: '20px', marginBottom: '4px' }}>
+                  <div style={{ display: 'flex', gap: '16px', marginBottom: '4px' }}>
                     <div>
-                      <span style={{ fontSize: '0.66rem', color: '#64748b', fontWeight: '800', display: 'block', lineHeight: 1.05, textTransform: 'none' }}>Prénom(s)</span>
-                      <strong style={{ fontSize: '1.18rem', fontWeight: '900', color: '#0f172a', textTransform: 'none', lineHeight: 1.15 }}>
+                      <span style={{ fontSize: '0.48rem', color: '#64748b', fontWeight: '800', display: 'block', lineHeight: 1, textTransform: 'none' }}>Prénom(s)</span>
+                      <strong style={{ fontSize: '0.88rem', fontWeight: '900', color: '#0f172a', textTransform: 'none', lineHeight: 1.15 }}>
                         {cardData.firstName}
                       </strong>
                     </div>
                     <div>
-                      <span style={{ fontSize: '0.66rem', color: '#64748b', fontWeight: '800', display: 'block', lineHeight: 1.05, textTransform: 'none' }}>Nom</span>
-                      <strong style={{ fontSize: '1.18rem', fontWeight: '900', color: '#0f172a', textTransform: 'none', lineHeight: 1.15 }}>
+                      <span style={{ fontSize: '0.48rem', color: '#64748b', fontWeight: '800', display: 'block', lineHeight: 1, textTransform: 'none' }}>Nom</span>
+                      <strong style={{ fontSize: '0.88rem', fontWeight: '900', color: '#0f172a', textTransform: 'none', lineHeight: 1.15 }}>
                         {cardData.lastName}
                       </strong>
                     </div>
@@ -4479,32 +4543,32 @@ const safeProgram = CARD_PROGRAMS[nextProgram] ? nextProgram : 'CLASSIC';
 
                   {/* Date & Lieu de Naissance */}
                   <div style={{ marginBottom: '4px' }}>
-                    <span style={{ fontSize: '0.66rem', color: '#047857', fontWeight: '900', display: 'block', textTransform: 'none', lineHeight: 1.05 }}><ProIcon name="calendar" /> Né(e) le &amp; lieu de naissance</span>
-                    <strong style={{ fontSize: '0.98rem', fontWeight: '900', color: '#064e3b', lineHeight: 1.15, display: 'block', marginTop: '1px' }}>
+                    <span style={{ fontSize: '0.48rem', color: '#047857', fontWeight: '900', display: 'block', textTransform: 'none', lineHeight: 1 }}><ProIcon name="calendar" /> Né(e) le &amp; lieu de naissance</span>
+                    <strong style={{ fontSize: '0.80rem', fontWeight: '900', color: '#064e3b', lineHeight: 1.15, display: 'block', marginTop: '1px' }}>
                       {cardData.birthDate} {cardData.birthPlace ? `à ${cardData.birthPlace}` : ''}
                     </strong>
                   </div>
 
                   {/* Adresse */}
                   <div style={{ marginBottom: '4px' }}>
-                    <span style={{ fontSize: '0.66rem', color: '#64748b', fontWeight: '800', display: 'block', lineHeight: 1.05, textTransform: 'none' }}>Adresse</span>
-                    <strong style={{ fontSize: '0.92rem', fontWeight: '800', color: '#334155', lineHeight: 1.15, display: 'block' }}>
+                    <span style={{ fontSize: '0.48rem', color: '#64748b', fontWeight: '800', display: 'block', lineHeight: 1, textTransform: 'none' }}>Adresse</span>
+                    <strong style={{ fontSize: '0.72rem', fontWeight: '800', color: '#334155', lineHeight: 1.15, display: 'block' }}>
                       {cardData.address}
                     </strong>
                   </div>
 
                   {/* Mutuelle d'origine */}
                   <div style={{ marginBottom: '4px' }}>
-                    <span style={{ fontSize: '0.66rem', color: '#64748b', fontWeight: '800', display: 'block', lineHeight: 1.05, textTransform: 'none' }}>Mutuelle d&apos;origine</span>
-                    <strong style={{ fontSize: '0.92rem', fontWeight: '800', color: '#047857', lineHeight: 1.15, display: 'block' }}>
+                    <span style={{ fontSize: '0.48rem', color: '#64748b', fontWeight: '800', display: 'block', lineHeight: 1, textTransform: 'none' }}>Mutuelle d&apos;origine</span>
+                    <strong style={{ fontSize: '0.72rem', fontWeight: '800', color: '#047857', lineHeight: 1.15, display: 'block' }}>
                       {cardData.mutuelleOrigine}
                     </strong>
                   </div>
 
                   {!cardData.isPrincipal && (
                     <div style={{ marginBottom: '4px' }}>
-                      <span style={{ fontSize: '0.66rem', color: '#64748b', fontWeight: '800', display: 'block', lineHeight: 1.05, textTransform: 'none' }}>Adhérent garant</span>
-                      <strong style={{ fontSize: '0.92rem', fontWeight: '800', color: '#0284c7', lineHeight: 1.15, display: 'block' }}>
+                      <span style={{ fontSize: '0.48rem', color: '#64748b', fontWeight: '800', display: 'block', lineHeight: 1, textTransform: 'none' }}>Adhérent garant</span>
+                      <strong style={{ fontSize: '0.72rem', fontWeight: '800', color: '#0284c7', lineHeight: 1.15, display: 'block' }}>
                         {cardData.sponsorName}
                       </strong>
                     </div>
@@ -4512,17 +4576,17 @@ const safeProgram = CARD_PROGRAMS[nextProgram] ? nextProgram : 'CLASSIC';
 
                   {/* Téléphone — formaté + 100% visible et dégagé au-dessus du pied de carte */}
                   <div style={{ marginBottom: '2px' }}>
-                    <span style={{ fontSize: '0.66rem', color: '#64748b', fontWeight: '800', display: 'block', lineHeight: 1.05, textTransform: 'none' }}>Téléphone</span>
-                    <strong style={{ fontSize: '0.98rem', fontWeight: '900', color: '#0f172a', display: 'block', lineHeight: 1.2, wordBreak: 'break-word', overflowWrap: 'anywhere' }}>
+                    <span style={{ fontSize: '0.48rem', color: '#64748b', fontWeight: '800', display: 'block', lineHeight: 1, textTransform: 'none' }}>Téléphone</span>
+                    <strong style={{ fontSize: '0.74rem', fontWeight: '800', color: '#0f172a', display: 'block', lineHeight: 1.2, wordBreak: 'break-word', overflowWrap: 'anywhere' }}>
                       {formatPhoneCard(cardData.phone)}
                     </strong>
                   </div>
 
                 </div>
 
-                {/* Colonne Droite (PHOTO ID OFFICIELLE 124px x 156px) */}
-                <div style={{ width: '128px', flexShrink: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'flex-start' }}>
-                  <div style={{ width: '124px', height: '156px', borderRadius: '12px', overflow: 'hidden', border: '2.5px solid #059669', boxShadow: '0 4px 12px rgba(0,0,0,0.15)', background: '#f1f5f9', position: 'relative' }}>
+                {/* Colonne Droite (PHOTO ID OFFICIELLE 100px x 126px) */}
+                <div style={{ width: '104px', flexShrink: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'flex-start' }}>
+                  <div style={{ width: '100px', height: '126px', borderRadius: '10px', overflow: 'hidden', border: '2px solid #059669', boxShadow: '0 4px 12px rgba(0,0,0,0.15)', background: '#f1f5f9', position: 'relative' }}>
                     {cardData.photoUrl ? (
                       <SecurePhoto
                         photoUrl={cardData.photoUrl}
@@ -4532,9 +4596,9 @@ const safeProgram = CARD_PROGRAMS[nextProgram] ? nextProgram : 'CLASSIC';
                       />
                     ) : (
                       <div style={{ width: '100%', height: '100%', background: 'linear-gradient(145deg, #f8fafc 0%, #e2e8f0 100%)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', color: '#475569', textAlign: 'center', padding: '4px' }}>
-                        <span style={{ fontSize: '2.8rem', lineHeight: 1, marginBottom: '4px' }}><ProIcon name="user" /></span>
-                        <span style={{ fontSize: '0.55rem', fontWeight: '800', textTransform: 'none', color: '#0f172a', letterSpacing: '0.02em' }}>Photo en attente</span>
-                        <span style={{ fontSize: '0.46rem', fontWeight: '700', color: '#059669', marginTop: '2px' }}>UNAMUSC Sénégal</span>
+                        <span style={{ fontSize: '2.4rem', lineHeight: 1, marginBottom: '4px' }}><ProIcon name="user" /></span>
+                        <span style={{ fontSize: '0.45rem', fontWeight: '800', textTransform: 'none', color: '#0f172a', letterSpacing: '0.02em' }}>Photo en attente</span>
+                        <span style={{ fontSize: '0.38rem', fontWeight: '700', color: '#059669', marginTop: '2px' }}>UNAMUSC Sénégal</span>
                       </div>
                     )}
                   </div>
@@ -4545,23 +4609,24 @@ const safeProgram = CARD_PROGRAMS[nextProgram] ? nextProgram : 'CLASSIC';
               {/* Pied de Carte Officiel — émettrice MSD dynamique (chaque MSD délivre ses cartes).
                   Fond blanc opaque + zIndex : aucun champ (téléphone, adresse…) ne peut
                   jamais se superposer aux textes du pied, quelle que soit la carte. */}
-              <div style={{ position: 'absolute', bottom: '8px', left: '20px', right: '20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', paddingTop: '5px', borderTop: '1px dashed #cbd5e1', background: '#ffffff', zIndex: 6 }}>
-                <div style={{ fontSize: '0.68rem', color: '#000000', fontWeight: '800', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', flexShrink: 1 }}>
-                  UNAMUSC Sénégal — Carte nationale d&apos;assurance santé
+              <div style={{ position: 'absolute', bottom: '8px', left: '16px', right: '16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', paddingTop: '5px', borderTop: '1px dashed #cbd5e1', background: '#ffffff', zIndex: 6 }}>
+                <div style={{ fontSize: '0.50rem', color: '#000000', fontWeight: '800', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', flexShrink: 1 }}>
+                  UNAMUSC senegal - carte nationale D’ASSURANCE santé
                 </div>
-                <div style={{ fontSize: '0.64rem', color: '#475569', fontWeight: '800', whiteSpace: 'nowrap', flexShrink: 0 }}>
-                  {`Délivrée par le MSD de ${currentUnion.region.toUpperCase()}`}
+                <div style={{ fontSize: '0.48rem', color: '#64748b', fontWeight: '700', whiteSpace: 'nowrap', flexShrink: 0 }}>
+                  {`Délivrée par Le MSD de ${currentUnion.region.toUpperCase()}`}
                 </div>
               </div>
                 </div>
               )}
             </div>
             </div>
+            </div>
           </div>
 
           {/* VERSO (PAGE 2 DU PDF) — DESIGN ÉPURÉ LISSE SANS ROCNAGE NI DÉBORDEMENT */}
           <div className="d-flex flex-column align-items-center w-100">
-            <div className="d-flex align-items-center justify-content-between w-100 mb-3 px-2 flex-wrap gap-2" style={{ maxWidth: '640px' }}>
+            <div className="d-flex align-items-center justify-content-between w-100 mb-3 px-2 flex-wrap gap-2" style={{ maxWidth: `${scaledW}px` }}>
               <h6 className="fw-extrabold text-sub mb-0" style={{ fontSize: '0.95rem' }}><ProIcon name="file-text" /> Verso (page 2 du PDF / Face pvc)</h6>
               <div className="d-flex gap-2">
                 <button
@@ -4587,18 +4652,35 @@ const safeProgram = CARD_PROGRAMS[nextProgram] ? nextProgram : 'CLASSIC';
               </div>
             </div>
             
-            <div style={{ width: '100%', overflowX: 'auto', display: 'flex', justifyContent: 'center', paddingBottom: '4px' }}>
+            <div
+              data-card-scale-stage
+              style={{
+                width: `${scaledW}px`,
+                height: `${scaledH}px`,
+                position: 'relative',
+                margin: '0 auto',
+                flexShrink: 0,
+              }}
+            >
+            <div
+              data-card-scale-inner
+              style={{
+                width: '520px',
+                height: '328px',
+                transform: `scale(${effectiveScale})`,
+                transformOrigin: 'top left',
+              }}
+            >
             <div 
               ref={versoRef}
               className="cni-physical-card-preview studio-card-surface"
               style={{
-                width: '640px',
-                height: '404px',
-                flexShrink: 0,
-                borderRadius: '20px',
+                width: '520px',
+                height: '328px',
+                borderRadius: '18px',
                 background: '#ffffff', // FOND BLANC PUR EXIGÉ EN MODE CLAIR ET SOMBRE
                 color: '#0f172a',
-                padding: '12px 18px',
+                padding: '10px 14px',
                 position: 'relative',
                 boxShadow: '0 16px 45px rgba(0,0,0,0.25)',
                 overflow: 'hidden',
@@ -4612,24 +4694,24 @@ const safeProgram = CARD_PROGRAMS[nextProgram] ? nextProgram : 'CLASSIC';
               ) : (
                 <>
               {/* En-tête Verso : Logo UNAMUSC (GAUCHE) | Drapeau + Couverture Sanitaire (CENTRE) | Logo SEN-CSU (DROITE) */}
-              <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', width: '100%', marginBottom: '5px', minHeight: '56px' }}>
+              <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', width: '100%', marginBottom: '4px', minHeight: '38px' }}>
                 {/* Bloc GAUCHE : Logo UNAMUSC */}
                 <div style={{ flexShrink: 0, display: 'flex', alignItems: 'center' }}>
                   <img 
                     src="/logo_unamusc.png" 
                     onError={(e) => { e.target.onerror = null; e.target.src = '/unamusc_logo.png'; }}
                     alt="UNAMUSC Sénégal" 
-                    style={{ height: '56px', width: 'auto', objectFit: 'contain', display: 'block' }}
+                    style={{ height: '34px', width: 'auto', objectFit: 'contain', display: 'block' }}
                   />
                 </div>
 
                 {/* Bloc CENTRE : Drapeau du Sénégal au-dessus + Texte Couverture Sanitaire Universelle */}
-                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textAlign: 'center', flex: 1, padding: '0 10px', minWidth: 0 }}>
-                  <SenegalFlagSvg style={{ height: '21px', width: '32px', marginBottom: '3px', flexShrink: 0 }} />
-                  <div style={{ fontSize: '0.90rem', fontWeight: '900', color: '#064e3b', textTransform: 'none', letterSpacing: '0.02em', lineHeight: 1.1 }}>
+                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textAlign: 'center', flex: 1, padding: '0 8px', minWidth: 0 }}>
+                  <SenegalFlagSvg style={{ height: '14px', width: '22px', marginBottom: '2px', flexShrink: 0 }} />
+                  <div style={{ fontSize: '0.62rem', fontWeight: '900', color: '#064e3b', textTransform: 'none', letterSpacing: '0.02em', lineHeight: 1.1 }}>
                     Couverture sanitaire universelle
                   </div>
-                  <div style={{ fontSize: '0.78rem', fontWeight: '900', color: '#059669', lineHeight: 1.1, whiteSpace: 'nowrap', letterSpacing: '0.02em' }}>
+                  <div style={{ fontSize: '0.58rem', fontWeight: '900', color: '#059669', lineHeight: 1.1, whiteSpace: 'nowrap', letterSpacing: '0.02em' }}>
                     UNAMUSC • Carte numérique sécurisée
                   </div>
                 </div>
@@ -4640,45 +4722,45 @@ const safeProgram = CARD_PROGRAMS[nextProgram] ? nextProgram : 'CLASSIC';
                     src="/sencsu_logo.png" 
                     onError={(e) => { e.target.onerror = null; e.target.src = '/logo_csu_official.png'; }}
                     alt="Logo SEN-CSU Sénégal" 
-                    style={{ height: '56px', width: 'auto', objectFit: 'contain', display: 'block' }}
+                    style={{ height: '34px', width: 'auto', objectFit: 'contain', display: 'block' }}
                   />
                 </div>
               </div>
 
               {/* Ruban Tricolore Sénégalais */}
-              <div style={{ height: '4px', background: 'linear-gradient(90deg, #00853f 0%, #fdef42 50%, #e31b23 100%)', borderRadius: '2px', marginBottom: '6px' }}></div>
+              <div style={{ height: '3px', background: 'linear-gradient(90deg, #00853f 0%, #fdef42 50%, #e31b23 100%)', borderRadius: '2px', marginBottom: '6px' }}></div>
 
               {/* CONTENU CENTRAL VERSO : QR CODE RIGOUROUSEMENT CENTRÉ SANS TEXTE PARASITE */}
               <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textAlign: 'center', width: '100%' }}>
                 
-                {/* Cadre du QR Code Noir Pur HD Centré (114px x 114px) */}
-                <div style={{ padding: '4px', background: '#ffffff', border: '2px solid #0f172a', borderRadius: '10px', boxShadow: '0 4px 10px rgba(0,0,0,0.08)', display: 'inline-block', margin: '0 auto 6px auto', position: 'relative', overflow: 'hidden' }}>
+                {/* Cadre du QR Code Noir Pur HD Centré (80px x 80px) */}
+                <div style={{ padding: '3px', background: '#ffffff', border: '2px solid #0f172a', borderRadius: '9px', boxShadow: '0 4px 10px rgba(0,0,0,0.08)', display: 'inline-block', margin: '0 auto 4px auto', position: 'relative', overflow: 'hidden' }}>
                   {qrCodeDataUrl ? (
                     <img 
                       src={qrCodeDataUrl} 
                       alt="QR Code CSU" 
                       style={{ 
-                        width: '114px', 
-                        height: '114px', 
+                        width: '80px', 
+                        height: '80px', 
                         display: 'block',
                         margin: '0 auto'
                       }} 
                     />
                   ) : (
-                    <div style={{ width: '114px', height: '114px', background: '#f1f5f9', borderRadius: '8px' }}></div>
+                    <div style={{ width: '80px', height: '80px', background: '#f1f5f9', borderRadius: '8px' }}></div>
                   )}
                 </div>
 
                 {/* BANDEAU OFFICIEL COUPON DE GARANTIE (Compact, Lisible & 100% Contenu) */}
-                <div style={{ width: '100%', background: '#f0fdf4', border: '1.5px solid #86efac', borderRadius: '10px', padding: '8px 12px', boxSizing: 'border-box', textAlign: 'left', boxShadow: '0 2px 6px rgba(0,0,0,0.03)' }}>
+                <div style={{ width: '100%', background: '#f0fdf4', border: '1.5px solid #86efac', borderRadius: '9px', padding: '6px 10px', boxSizing: 'border-box', textAlign: 'left', boxShadow: '0 2px 6px rgba(0,0,0,0.03)' }}>
                   
                   {/* Titre du Coupon de Garantie */}
-                  <div style={{ fontSize: '0.74rem', color: '#047857', fontWeight: '900', textTransform: 'none', letterSpacing: '0.03em', display: 'flex', alignItems: 'center', gap: '5px', marginBottom: '3px' }}>
+                  <div style={{ fontSize: '0.54rem', color: '#047857', fontWeight: '900', textTransform: 'none', letterSpacing: '0.04em', display: 'flex', alignItems: 'center', gap: '4px', marginBottom: '2px' }}>
                     <span><ProIcon name="scroll-text" /></span> COUPON DE GARANTIE
                   </div>
 
                   {/* Texte Officiel Dynamique (Ajusté au nombre d'ayants droit à charge) */}
-                  <div style={{ fontSize: '0.64rem', color: '#0f172a', fontWeight: '600', lineHeight: 1.34, marginBottom: '5px' }}>
+                  <div style={{ fontSize: '0.52rem', color: '#0f172a', fontWeight: '600', lineHeight: 1.32, marginBottom: '4px' }}>
                     {(() => {
                       const union = cardData.unionName || 'Dakar';
                       let clean = union.trim()
@@ -4703,28 +4785,28 @@ const safeProgram = CARD_PROGRAMS[nextProgram] ? nextProgram : 'CLASSIC';
                   </div>
 
                   {/* Pied du Bandeau : Organisé en 2 Lignes Aérées et 100% Antidebordement */}
-                  <div style={{ paddingTop: '5px', borderTop: '1px solid #a7f3d0', marginTop: '4px', width: '100%', display: 'flex', flexDirection: 'column', gap: '5px' }}>
+                  <div style={{ paddingTop: '4px', borderTop: '1px solid #a7f3d0', marginTop: '3px', width: '100%', display: 'flex', flexDirection: 'column', gap: '4px' }}>
                     
                     {/* Ligne 1 : Ayants Droit Mineurs & Samu 15 */}
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%' }}>
                       
                       {/* Badge Ayants Droit Mineurs */}
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '4px', background: '#ffffff', padding: '2px 7px', borderRadius: '6px', border: '1px solid #bbf7d0', boxShadow: '0 1px 3px rgba(0,0,0,0.02)', whiteSpace: 'nowrap' }}>
-                        <span style={{ fontSize: '0.58rem' }}><ProIcon name="baby" /></span>
-                        <span style={{ fontSize: '0.56rem', color: '#047857', fontWeight: '800' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '3px', background: '#ffffff', padding: '1px 6px', borderRadius: '5px', border: '1px solid #bbf7d0', boxShadow: '0 1px 3px rgba(0,0,0,0.02)', whiteSpace: 'nowrap' }}>
+                        <span style={{ fontSize: '0.48rem' }}><ProIcon name="baby" /></span>
+                        <span style={{ fontSize: '0.44rem', color: '#047857', fontWeight: '800' }}>
                           Ayants droit mineurs :
                         </span>
-                        <strong style={{ fontSize: '0.56rem', color: '#065f46', fontWeight: '900', background: '#ecfdf5', padding: '1px 5px', borderRadius: '4px', border: '1px solid #a7f3d0' }}>
+                        <strong style={{ fontSize: '0.44rem', color: '#065f46', fontWeight: '900', background: '#ecfdf5', padding: '1px 4px', borderRadius: '3px', border: '1px solid #a7f3d0' }}>
                           {cardData.minorDependents ? cardData.minorDependents.length : 0} enfant(s)
                         </strong>
                       </div>
 
                       {/* Badge Samu Urgence */}
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '4px', background: '#ffffff', padding: '2px 7px', borderRadius: '6px', border: '1px solid #fecaca', boxShadow: '0 1px 3px rgba(0,0,0,0.02)', whiteSpace: 'nowrap' }}>
-                        <span style={{ fontSize: '0.56rem', color: '#334155', fontWeight: '800' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '3px', background: '#ffffff', padding: '1px 6px', borderRadius: '5px', border: '1px solid #fecaca', boxShadow: '0 1px 3px rgba(0,0,0,0.02)', whiteSpace: 'nowrap' }}>
+                        <span style={{ fontSize: '0.44rem', color: '#334155', fontWeight: '800' }}>
                           <ProIcon name="siren" color="#dc2626" /> Samu :
                         </span>
-                        <strong style={{ fontSize: '0.56rem', color: '#dc2626', fontWeight: '900', background: '#fef2f2', padding: '1px 5px', borderRadius: '4px', border: '1px solid #fecaca' }}>
+                        <strong style={{ fontSize: '0.44rem', color: '#dc2626', fontWeight: '900', background: '#fef2f2', padding: '1px 4px', borderRadius: '3px', border: '1px solid #fecaca' }}>
                           15
                         </strong>
                       </div>
@@ -4732,20 +4814,20 @@ const safeProgram = CARD_PROGRAMS[nextProgram] ? nextProgram : 'CLASSIC';
                     </div>
 
                     {/* Ligne 2 : Contact Mutuelle (3 Hotlines : 76 845 54 99 • 77 742 90 73 • 33 820 21 11) */}
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: '#ffffff', padding: '3px 8px', borderRadius: '6px', border: '1px solid #bbf7d0', width: '100%', boxSizing: 'border-box' }}>
-                      <span style={{ fontSize: '0.56rem', color: '#047857', fontWeight: '800', display: 'flex', alignItems: 'center', gap: '3px', whiteSpace: 'nowrap' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: '#ffffff', padding: '2px 6px', borderRadius: '5px', border: '1px solid #bbf7d0', width: '100%', boxSizing: 'border-box' }}>
+                      <span style={{ fontSize: '0.44rem', color: '#047857', fontWeight: '800', display: 'flex', alignItems: 'center', gap: '2px', whiteSpace: 'nowrap' }}>
                         <ProIcon name="phone" /> Mutuelle :
                       </span>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '4px', whiteSpace: 'nowrap' }}>
-                        <strong style={{ fontSize: '0.56rem', color: '#047857', fontWeight: '900', background: '#ecfdf5', padding: '1px 5px', borderRadius: '4px', border: '1px solid #a7f3d0', fontFamily: 'monospace, sans-serif' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '3px', whiteSpace: 'nowrap' }}>
+                        <strong style={{ fontSize: '0.43rem', color: '#047857', fontWeight: '900', background: '#ecfdf5', padding: '1px 4px', borderRadius: '3px', border: '1px solid #a7f3d0', fontFamily: 'monospace, sans-serif' }}>
                           76 845 54 99
                         </strong>
-                        <span style={{ color: '#059669', fontWeight: '900', fontSize: '0.52rem' }}>•</span>
-                        <strong style={{ fontSize: '0.56rem', color: '#047857', fontWeight: '900', background: '#ecfdf5', padding: '1px 5px', borderRadius: '4px', border: '1px solid #a7f3d0', fontFamily: 'monospace, sans-serif' }}>
+                        <span style={{ color: '#059669', fontWeight: '900', fontSize: '0.42rem' }}>•</span>
+                        <strong style={{ fontSize: '0.43rem', color: '#047857', fontWeight: '900', background: '#ecfdf5', padding: '1px 4px', borderRadius: '3px', border: '1px solid #a7f3d0', fontFamily: 'monospace, sans-serif' }}>
                           77 742 90 73
                         </strong>
-                        <span style={{ color: '#059669', fontWeight: '900', fontSize: '0.52rem' }}>•</span>
-                        <strong style={{ fontSize: '0.56rem', color: '#047857', fontWeight: '900', background: '#ecfdf5', padding: '1px 5px', borderRadius: '4px', border: '1px solid #a7f3d0', fontFamily: 'monospace, sans-serif' }}>
+                        <span style={{ color: '#059669', fontWeight: '900', fontSize: '0.42rem' }}>•</span>
+                        <strong style={{ fontSize: '0.43rem', color: '#047857', fontWeight: '900', background: '#ecfdf5', padding: '1px 4px', borderRadius: '3px', border: '1px solid #a7f3d0', fontFamily: 'monospace, sans-serif' }}>
                           33 820 21 11
                         </strong>
                       </div>
@@ -4758,13 +4840,14 @@ const safeProgram = CARD_PROGRAMS[nextProgram] ? nextProgram : 'CLASSIC';
               </div>
 
               {/* Pied de Carte Verso (FOND BLANC SUR LA CARTE) : Mention Développeur Officielle */}
-              <div style={{ position: 'absolute', bottom: '7px', left: '18px', right: '18px', display: 'flex', justifyContent: 'center', alignItems: 'center', paddingTop: '4px', borderTop: '1px dashed #cbd5e1', background: '#ffffff', zIndex: 6 }}>
-                <div style={{ fontSize: '0.58rem', color: '#475569', fontWeight: '800', whiteSpace: 'nowrap' }}>
+              <div style={{ position: 'absolute', bottom: '6px', left: '16px', right: '16px', display: 'flex', justifyContent: 'center', alignItems: 'center', paddingTop: '3px', borderTop: '1px dashed #cbd5e1', background: '#ffffff', zIndex: 6 }}>
+                <div style={{ fontSize: '0.46rem', color: '#475569', fontWeight: '800', whiteSpace: 'nowrap' }}>
                   Solution développée par <strong style={{ color: '#047857', fontWeight: '900' }}>Sen-E-Carte : 77 602 67 83</strong>
                 </div>
               </div>
                 </>
               )}
+            </div>
             </div>
             </div>
           </div>
