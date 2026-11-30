@@ -432,11 +432,11 @@ app.post('/api/auth/citizen/login', validate(citizenLoginSchema), async (req, re
     }
 
     // Premier accès : si aucun PIN ni access_code n'est défini, accepter les 4 derniers chiffres du téléphone
+    // sans les figer comme pin_code permanent (mustChangePin = true indique qu'un code personnel doit être défini).
     if (!pinValid && !storedPin && !explicitAccessCode) {
       const userDigits = String(user.phone || '').replace(/[^0-9]/g, '');
       if (userDigits.length >= 4 && providedPin === userDigits.slice(-4)) {
         pinValid = true;
-        shouldMigrateToBcrypt = true;
       }
     }
 
@@ -472,6 +472,7 @@ app.post('/api/auth/citizen/login', validate(citizenLoginSchema), async (req, re
       cmuNumber: user.cmu_number,
       status: user.status,
       photoUrl: user.photo_url,
+      mustChangePin: (!storedPin && !explicitAccessCode),
       familyMembers: fRes.rows.map(f => ({
         id: f.id,
         name: f.name,
@@ -487,11 +488,11 @@ app.post('/api/auth/citizen/login', validate(citizenLoginSchema), async (req, re
     );
 
     // Generate JWT (access token)
-    const citizenPayload = { id: user.id, role: 'citizen', phone: user.phone };
+    const citizenPayload = { id: user.id, role: 'citizen', phone: user.phone, cmuNumber: user.cmu_number };
     const token = jwt.sign(citizenPayload, EFFECTIVE_JWT_SECRET, { expiresIn: ACCESS_TOKEN_TTL.citizen });
     // Émet un refresh token (rotation possible côté client)
     const refreshToken = await issueRefreshToken(citizenPayload);
-    res.json({ success: true, token, refreshToken, citizen: mappedUser });
+    res.json({ success: true, token, refreshToken, mustChangePin: (!storedPin && !explicitAccessCode), citizen: mappedUser });
   } catch (err) {
     console.error('Erreur login citoyen :', err);
     res.status(500).json({ error: 'Erreur interne de connexion.' });

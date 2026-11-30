@@ -49,8 +49,8 @@ export default function ChatbotWidget({ lang, setView }) {
   const [voiceEnabled, setVoiceEnabled] = useState(true);
   const [hasNewMessage, setHasNewMessage] = useState(false);
 
-  // Mode d'interaction : 'voice' (Nuage Orb animé 3D) ou 'text' (Conversation écrite)
-  const [interactionMode, setInteractionMode] = useState('voice');
+  // Mode d'interaction : sur mobile par défaut 'text' pour afficher d'emblée le champ + message d'accueil sans blocage micro
+  const [interactionMode, setInteractionMode] = useState(() => (typeof window !== 'undefined' && window.innerWidth <= 768 ? 'text' : 'voice'));
   
   // Audio analyser pour rythmer le nuage vocal
   const [audioLevel, setAudioLevel] = useState(0);
@@ -302,7 +302,9 @@ export default function ChatbotWidget({ lang, setView }) {
       text: m.text
     }));
 
-    const apiUrl = (typeof window !== 'undefined' && window.API_BASE_URL) || 'http://localhost:5000';
+    const apiUrl = (typeof window !== 'undefined' && typeof window.API_BASE_URL === 'string')
+      ? window.API_BASE_URL
+      : '';
 
     fetch(`${apiUrl}/api/chatbot`, {
       method: 'POST',
@@ -460,7 +462,9 @@ export default function ChatbotWidget({ lang, setView }) {
         sender: m.sender,
         text: m.text
       }));
-      const apiUrl = (typeof window !== 'undefined' && window.API_BASE_URL) || 'http://localhost:5000';
+      const apiUrl = (typeof window !== 'undefined' && typeof window.API_BASE_URL === 'string')
+      ? window.API_BASE_URL
+      : '';
 
       const res = await fetch(`${apiUrl}/api/chatbot/voice`, {
         method: 'POST',
@@ -685,6 +689,17 @@ export default function ChatbotWidget({ lang, setView }) {
       setIsOpen(false);
     }
   };
+
+  const toggleChatRef = useRef(toggleChat);
+  toggleChatRef.current = toggleChat;
+
+  useEffect(() => {
+    const handleExternalOpen = () => {
+      if (toggleChatRef.current) toggleChatRef.current();
+    };
+    window.addEventListener('open-zahara-chat', handleExternalOpen);
+    return () => window.removeEventListener('open-zahara-chat', handleExternalOpen);
+  }, []);
 
   return (
     <div className="chatbot-widget-container" style={{ position: 'fixed', right: '20px', bottom: '20px', zIndex: 99999 }}>

@@ -102,7 +102,7 @@ export default function Login({ lang, setView, portalMode, setPortalMode, setCit
           const res = await fetch(`${API_BASE}/api/auth/citizen/login`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ identifier, cmuNumber: identifier, phone: identifier, password: passwordInput, pin: passwordInput })
+            body: JSON.stringify({ identifier, cmuNumber: identifier, phone: identifier, password: passwordInput, pin: passwordInput, pinCode: passwordInput })
           });
           const data = await res.json().catch(() => ({}));
           const citizen = data.citizen || data.user;

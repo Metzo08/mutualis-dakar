@@ -47,6 +47,8 @@ export default function VerifyCard({ setView = null, citizenUser = null, setCiti
   const [showQrModal, setShowQrModal] = useState(false);
   const [showCameraScanner, setShowCameraScanner] = useState(false);
   const [cameraActive, setCameraActive] = useState(false);
+  const [torchAvailable, setTorchAvailable] = useState(false);
+  const [torchOn, setTorchOn] = useState(false);
   const [selectedTargetBeneficiary, setSelectedTargetBeneficiary] = useState(null); // null = Adhérent Principal, or child object
 
   const [activeModal, setActiveModal] = useState(null); // 'guarantee' | 'order' | 'telemedicine' | 'imaging' | 'specialties' | 'pathologies' | 'antecedents'
@@ -313,6 +315,8 @@ export default function VerifyCard({ setView = null, citizenUser = null, setCiti
   const canvasScanRef = React.useRef(null);
   const rafRef = React.useRef(null);
   const liveScanRef = React.useRef(false);
+  const barcodeBusyRef = React.useRef(false);
+  const frameCountRef = React.useRef(0);
   // '' = pas d'erreur | 'MOBILE_PHOTO_MODE' | 'DENIED' | 'PHOTO_NO_QR'
   const [cameraError, setCameraError] = useState('');
 
@@ -322,25 +326,162 @@ export default function VerifyCard({ setView = null, citizenUser = null, setCiti
     verify(text);
   };
 
-  // Balayage en continu des frames vidéo par jsQR (contexte sécurisé uniquement)
+  // Moteur de décodage QR multi-passes tolérant au flou, au faible contraste et aux QR éloignés
+  const decodeBlurryQrCanvas = (sourceEl, srcW, srcH, options = { thorough: false }) => {
+    if (!sourceEl || !srcW || !srcH || typeof jsQR === 'undefined') return null;
+
+    const tryJsQr = (imgData, w, h) => {
+      const res = jsQR(imgData.data, w, h, { inversionAttempts: 'attemptBoth' });
+      return res && res.data ? res.data : null;
+    };
+
+    const maxDim = options.thorough ? 1000 : 720;
+    const scale = (srcW > maxDim || srcH > maxDim) ? Math.min(maxDim / srcW, maxDim / srcH) : 1;
+    const fullW = Math.max(1, Math.round(srcW * scale));
+    const fullH = Math.max(1, Math.round(srcH * scale));
+
+    const canvas = canvasScanRef.current || document.createElement('canvas');
+    canvas.width = fullW;
+    canvas.height = fullH;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(sourceEl, 0, 0, fullW, fullH);
+
+    // Passe A : image complète standard
+    const fullImg = ctx.getImageData(0, 0, fullW, fullH);
+    const passA = tryJsQr(fullImg, fullW, fullH);
+    if (passA) return passA;
+
+    if (!options.thorough) return null;
+
+    // Passe B : zoom central 65% (utile quand la carte est tenue un peu loin ou le QR est petit)
+    const cropSize = Math.round(Math.min(srcW, srcH) * 0.65);
+    if (cropSize >= 80) {
+      const sx = Math.round((srcW - cropSize) / 2);
+      const sy = Math.round((srcH - cropSize) / 2);
+      const zoomDim = Math.min(720, Math.max(360, cropSize));
+      const zCanvas = document.createElement('canvas');
+      zCanvas.width = zoomDim;
+      zCanvas.height = zoomDim;
+      const zCtx = zCanvas.getContext('2d', { willReadFrequently: true });
+      zCtx.imageSmoothingEnabled = true;
+      zCtx.imageSmoothingQuality = 'high';
+      zCtx.drawImage(sourceEl, sx, sy, cropSize, cropSize, 0, 0, zoomDim, zoomDim);
+      const zData = zCtx.getImageData(0, 0, zoomDim, zoomDim);
+      const passB = tryJsQr(zData, zoomDim, zoomDim);
+      if (passB) return passB;
+    }
+
+    // Passe C : Défloutage (Unsharp / Noyau de netteté 3×3) + étirement de contraste + binarisation adaptative
+    const workDim = Math.min(640, Math.max(fullW, fullH));
+    const wScale = workDim / Math.max(srcW, srcH);
+    const wW = Math.max(1, Math.round(srcW * wScale));
+    const wH = Math.max(1, Math.round(srcH * wScale));
+    const sCanvas = document.createElement('canvas');
+    sCanvas.width = wW;
+    sCanvas.height = wH;
+    const sCtx = sCanvas.getContext('2d', { willReadFrequently: true });
+    sCtx.drawImage(sourceEl, 0, 0, wW, wH);
+    const sImg = sCtx.getImageData(0, 0, wW, wH);
+    const px = sImg.data;
+    const lum = new Uint8ClampedArray(wW * wH);
+    let minL = 255;
+    let maxL = 0;
+
+    for (let i = 0, p = 0; i < lum.length; i++, p += 4) {
+      const l = (px[p] * 77 + px[p + 1] * 150 + px[p + 2] * 29) >> 8;
+      lum[i] = l;
+      if (l < minL) minL = l;
+      if (l > maxL) maxL = l;
+    }
+    const span = Math.max(16, maxL - minL);
+    const stretched = new Uint8ClampedArray(wW * wH);
+    for (let i = 0; i < lum.length; i++) {
+      stretched[i] = Math.min(255, Math.max(0, Math.round(((lum[i] - minL) * 255) / span)));
+    }
+
+    // Noyau de netteté 3×3 : [0, -1, 0, -1, 5, -1, 0, -1, 0]
+    const sharp = new Uint8ClampedArray(wW * wH);
+    for (let y = 0; y < wH; y++) {
+      for (let x = 0; x < wW; x++) {
+        const idx = y * wW + x;
+        if (x === 0 || y === 0 || x === wW - 1 || y === wH - 1) {
+          sharp[idx] = stretched[idx];
+        } else {
+          const v =
+            5 * stretched[idx] -
+            stretched[idx - 1] -
+            stretched[idx + 1] -
+            stretched[idx - wW] -
+            stretched[idx + wW];
+          sharp[idx] = v < 0 ? 0 : (v > 255 ? 255 : v);
+        }
+        const p = idx * 4;
+        px[p] = px[p + 1] = px[p + 2] = sharp[idx];
+        px[p + 3] = 255;
+      }
+    }
+    const passSharp = tryJsQr(sImg, wW, wH);
+    if (passSharp) return passSharp;
+
+    // Passes binaires (128, puis 105 et 150) pour QR codes pâles, ombrés ou très flous
+    const thresholds = options.binaryMulti ? [128, 105, 150] : [128];
+    for (const th of thresholds) {
+      for (let i = 0, p = 0; i < sharp.length; i++, p += 4) {
+        const bw = sharp[i] >= th ? 255 : 0;
+        px[p] = px[p + 1] = px[p + 2] = bw;
+      }
+      const passBw = tryJsQr(sImg, wW, wH);
+      if (passBw) return passBw;
+    }
+
+    return null;
+  };
+
+  // Balayage en continu des frames vidéo (BarcodeDetector natif + jsQR multi-passes anti-flou)
   const scanFrame = () => {
     if (!liveScanRef.current || !videoRef.current || !canvasScanRef.current) return;
     const v = videoRef.current;
     if (v.readyState === v.HAVE_ENOUGH_DATA && v.videoWidth > 0) {
       setCameraActive(true);
-      const c = canvasScanRef.current;
-      c.width = v.videoWidth;
-      c.height = v.videoHeight;
-      const ctx = c.getContext('2d', { willReadFrequently: true });
-      ctx.drawImage(v, 0, 0);
-      const img = ctx.getImageData(0, 0, c.width, c.height);
-      const code = jsQR(img.data, c.width, c.height, { inversionAttempts: 'dontInvert' });
-      if (code && code.data) {
-        handleDecoded(code.data);
+      frameCountRef.current += 1;
+
+      if (typeof window !== 'undefined' && 'BarcodeDetector' in window && !barcodeBusyRef.current && frameCountRef.current % 4 === 1) {
+        barcodeBusyRef.current = true;
+        try {
+          const detector = new window.BarcodeDetector({ formats: ['qr_code'] });
+          detector.detect(v)
+            .then((barcodes) => {
+              if (liveScanRef.current && barcodes && barcodes.length > 0 && barcodes[0].rawValue) {
+                handleDecoded(barcodes[0].rawValue);
+              }
+            })
+            .catch(() => {})
+            .finally(() => { barcodeBusyRef.current = false; });
+        } catch {
+          barcodeBusyRef.current = false;
+        }
+      }
+
+      const thorough = frameCountRef.current % 4 === 0;
+      const decoded = decodeBlurryQrCanvas(v, v.videoWidth, v.videoHeight, { thorough, binaryMulti: false });
+      if (decoded) {
+        handleDecoded(decoded);
         return;
       }
     }
     rafRef.current = requestAnimationFrame(scanFrame);
+  };
+
+  const toggleTorch = async () => {
+    try {
+      const track = streamRef.current && streamRef.current.getVideoTracks && streamRef.current.getVideoTracks()[0];
+      if (!track) return;
+      const next = !torchOn;
+      await track.applyConstraints({ advanced: [{ torch: next }] });
+      setTorchOn(next);
+    } catch (err) {
+      console.warn('Lampe torche indisponible:', err);
+    }
   };
 
   const startCameraScan = () => {
@@ -366,19 +507,21 @@ export default function VerifyCard({ setView = null, citizenUser = null, setCiti
     const initCamera = async () => {
       setCameraError('');
       setCameraActive(false);
+      setTorchAvailable(false);
+      setTorchOn(false);
 
       if (typeof navigator === 'undefined' || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
         setCameraError('MOBILE_PHOTO_MODE');
         return;
       }
 
-      // Safety timeout : si le flux vidéo ne produit pas d'images dans les 1.2s (ex: IP HTTP non sécurisée), basculer en mode photo
+      // Timeout porté à 4500ms pour laisser le temps à l'autofocus arrière Android de démarrer
       activeTimeout = setTimeout(() => {
         if (isSubscribed && (!videoRef.current || videoRef.current.readyState < 2)) {
           console.warn('Flux vidéo indisponible ou bloqué par le navigateur HTTP, basculement en mode photo.');
           setCameraError('MOBILE_PHOTO_MODE');
         }
-      }, 1200);
+      }, 4500);
 
       // Attendre le rendu du composant modal et la ref video
       await new Promise(r => setTimeout(r, 150));
@@ -388,7 +531,7 @@ export default function VerifyCard({ setView = null, citizenUser = null, setCiti
         let stream;
         try {
           stream = await navigator.mediaDevices.getUserMedia({ 
-            video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } } 
+            video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 }, focusMode: { ideal: 'continuous' } } 
           });
           // eslint-disable-next-line no-unused-vars -- Repli de contrainte : on retente une caméra arrière sans réglage de résolution. L'échec est géré par le catch `e2` plus bas.
         } catch (e1) {
@@ -406,6 +549,17 @@ export default function VerifyCard({ setView = null, citizenUser = null, setCiti
         }
 
         streamRef.current = stream;
+        try {
+          const track = stream.getVideoTracks && stream.getVideoTracks()[0];
+          if (track) {
+            if (track.applyConstraints) {
+              track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
+            }
+            const caps = track.getCapabilities ? track.getCapabilities() : {};
+            setTorchAvailable(Boolean(caps && caps.torch));
+          }
+        } catch {}
+
         if (videoRef.current) {
           videoRef.current.srcObject = stream;
           videoRef.current.setAttribute('playsinline', 'true');
@@ -443,6 +597,8 @@ export default function VerifyCard({ setView = null, citizenUser = null, setCiti
       isSubscribed = false;
       liveScanRef.current = false;
       setCameraActive(false);
+      setTorchAvailable(false);
+      setTorchOn(false);
       if (activeTimeout) clearTimeout(activeTimeout);
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
       if (streamRef.current) {
@@ -454,6 +610,8 @@ export default function VerifyCard({ setView = null, citizenUser = null, setCiti
 
   const stopCameraScan = () => {
     liveScanRef.current = false;
+    setTorchAvailable(false);
+    setTorchOn(false);
     if (rafRef.current) cancelAnimationFrame(rafRef.current);
     if (streamRef.current) {
       streamRef.current.getTracks().forEach(track => track.stop());
@@ -462,12 +620,13 @@ export default function VerifyCard({ setView = null, citizenUser = null, setCiti
     setShowCameraScanner(false);
   };
 
-  // Repli mobile ultra-robuste : décoder le QR depuis une photo prise avec l'appareil photo (support 12MP/48MP sans crash)
+  // Repli mobile ultra-robuste : décoder le QR depuis une photo (support 12MP/48MP + passes anti-flou)
   const handlePhotoScan = (e) => {
     const file = e.target.files && e.target.files[0];
     if (!file) return;
     setLoading(true);
 
+    const objectUrl = URL.createObjectURL(file);
     const img = new Image();
     img.onload = async () => {
       try {
@@ -486,43 +645,11 @@ export default function VerifyCard({ setView = null, citizenUser = null, setCiti
           }
         }
 
-        // 2. Redimensionner l'image à 800px max pour garantir un décodage instantané par jsQR sans crash mémoire sur smartphone
-        const MAX_DIM = 800;
-        let scale = 1;
-        if (img.width > MAX_DIM || img.height > MAX_DIM) {
-          scale = Math.min(MAX_DIM / img.width, MAX_DIM / img.height);
-        }
-        const targetW = Math.round(img.width * scale);
-        const targetH = Math.round(img.height * scale);
-
-        const canvas = document.createElement('canvas');
-        canvas.width = targetW;
-        canvas.height = targetH;
-        const ctx = canvas.getContext('2d', { willReadFrequently: true });
-        ctx.drawImage(img, 0, 0, targetW, targetH);
-        
-        const imageData = ctx.getImageData(0, 0, targetW, targetH);
-        let code = typeof jsQR !== 'undefined' ? jsQR(imageData.data, targetW, targetH, { inversionAttempts: 'dontInvert' }) : null;
-
-        if (!code || !code.data) {
-          // Deuxième tentative avec inversion de polarité
-          code = typeof jsQR !== 'undefined' ? jsQR(imageData.data, targetW, targetH, { inversionAttempts: 'invertFirst' }) : null;
-        }
-
-        if (!code || !code.data) {
-          // Troisième tentative sur la taille originale
-          const fullCanvas = document.createElement('canvas');
-          fullCanvas.width = img.width;
-          fullCanvas.height = img.height;
-          const fullCtx = fullCanvas.getContext('2d', { willReadFrequently: true });
-          fullCtx.drawImage(img, 0, 0);
-          const fullData = fullCtx.getImageData(0, 0, img.width, img.height);
-          code = typeof jsQR !== 'undefined' ? jsQR(fullData.data, img.width, img.height) : null;
-        }
-
+        // 2. Pipeline multi-passes anti-flou (image complète + zoom central + netteté + binarisation multi-seuils)
+        const decoded = decodeBlurryQrCanvas(img, img.width, img.height, { thorough: true, binaryMulti: true });
         setLoading(false);
-        if (code && code.data) {
-          handleDecoded(code.data);
+        if (decoded) {
+          handleDecoded(decoded);
         } else {
           setCameraError('PHOTO_NO_QR');
         }
@@ -530,13 +657,16 @@ export default function VerifyCard({ setView = null, citizenUser = null, setCiti
         console.error('Erreur décodage photo QR:', err);
         setLoading(false);
         setCameraError('PHOTO_NO_QR');
+      } finally {
+        URL.revokeObjectURL(objectUrl);
       }
     };
     img.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
       setLoading(false);
       setCameraError('PHOTO_NO_QR');
     };
-    img.src = URL.createObjectURL(file);
+    img.src = objectUrl;
     e.target.value = '';
   };
 
@@ -1555,9 +1685,9 @@ export default function VerifyCard({ setView = null, citizenUser = null, setCiti
           • Scan LIVE par jsQR (PC / contexte sécurisé https)
           • Repli PHOTO (mobile en http://IP : capture appareil → décodage jsQR) */}
       {showCameraScanner && createPortal(
-        <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, width: '100vw', height: '100vh', background: 'rgba(15, 23, 42, 0.94)', backdropFilter: 'blur(12px)', WebkitBackdropFilter: 'blur(12px)', zIndex: 999999, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1rem' }}>
-          <div style={{ maxWidth: '520px', width: '100%', background: 'var(--bg-card)', color: 'var(--text-main)', borderRadius: '24px', padding: '1.5rem', textAlign: 'center', border: '2px solid #059669', boxShadow: '0 25px 70px rgba(0,0,0,0.75)' }}>
-            <div className="d-flex justify-content-between align-items-center mb-3">
+        <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, width: '100vw', height: '100vh', background: 'rgba(15, 23, 42, 0.94)', backdropFilter: 'blur(12px)', WebkitBackdropFilter: 'blur(12px)', zIndex: 999999, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '0.65rem' }}>
+          <div style={{ maxWidth: '480px', width: 'calc(100vw - 20px)', background: 'var(--bg-card)', color: 'var(--text-main)', borderRadius: '24px', padding: '1.25rem', textAlign: 'center', border: '2px solid #059669', boxShadow: '0 25px 70px rgba(0,0,0,0.75)', maxHeight: '95vh', overflowY: 'auto' }}>
+            <div className="d-flex justify-content-between align-items-center mb-2.5">
               <h5 className="fw-extrabold mb-0 text-success d-flex align-items-center gap-2" style={{ fontSize: '1.1rem' }}>
                 <span><ProIcon name="camera" /></span>
                 <span>Scanner un QR code CSU</span>
@@ -1565,8 +1695,8 @@ export default function VerifyCard({ setView = null, citizenUser = null, setCiti
               <button type="button" className="btn-close" onClick={stopCameraScan}></button>
             </div>
 
-            {/* FENÊTRE DE PRÉVISUALISATION CLAIRE & INFAILLIBLE */}
-            <div style={{ position: 'relative', width: '100%', height: '240px', background: '#022c22', borderRadius: '18px', overflow: 'hidden', border: '3px solid #10b981', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '1.2rem' }}>
+            {/* FENÊTRE DE PRÉVISUALISATION GRAND FORMAT + VISEUR 255×255px ANTI-FLOU */}
+            <div style={{ position: 'relative', width: '100%', height: '350px', background: '#022c22', borderRadius: '18px', overflow: 'hidden', border: '3px solid #10b981', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '0.85rem' }}>
               <video 
                 ref={videoRef} 
                 autoPlay 
@@ -1581,11 +1711,18 @@ export default function VerifyCard({ setView = null, citizenUser = null, setCiti
                 }}
               ></video>
 
-              {/* OVERLAY DE BALAYAGE LASER EN DIRECT SI LA CAMÉRA VIDÉO EST ACTIVE */}
+              {/* OVERLAY DE BALAYAGE LASER GRAND FORMAT AVEC COINS RENFORCÉS */}
               {cameraActive && !cameraError && (
-                <div style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, pointerEvents: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                  <div style={{ width: '180px', height: '180px', border: '3px solid #34d399', borderRadius: '16px', position: 'relative', overflow: 'hidden', boxShadow: '0 0 0 9999px rgba(0, 0, 0, 0.5)' }}>
+                <div style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, pointerEvents: 'none', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
+                  <div style={{ width: '255px', height: '255px', border: '2.5px dashed rgba(52, 211, 153, 0.85)', borderRadius: '18px', position: 'relative', overflow: 'hidden', boxShadow: '0 0 0 9999px rgba(0, 0, 0, 0.42)' }}>
+                    <span style={{ position: 'absolute', top: 0, left: 0, width: '28px', height: '28px', borderTop: '5px solid #10b981', borderLeft: '5px solid #10b981', borderTopLeftRadius: '14px' }} />
+                    <span style={{ position: 'absolute', top: 0, right: 0, width: '28px', height: '28px', borderTop: '5px solid #10b981', borderRight: '5px solid #10b981', borderTopRightRadius: '14px' }} />
+                    <span style={{ position: 'absolute', bottom: 0, left: 0, width: '28px', height: '28px', borderBottom: '5px solid #10b981', borderLeft: '5px solid #10b981', borderBottomLeftRadius: '14px' }} />
+                    <span style={{ position: 'absolute', bottom: 0, right: 0, width: '28px', height: '28px', borderBottom: '5px solid #10b981', borderRight: '5px solid #10b981', borderBottomRightRadius: '14px' }} />
                     <div style={{ position: 'absolute', left: 0, right: 0, height: '3px', background: '#10b981', boxShadow: '0 0 12px #34d399', animation: 'scanPulse 2s infinite ease-in-out' }} />
+                  </div>
+                  <div style={{ position: 'relative', zIndex: 3, marginTop: '8px', background: 'rgba(2, 44, 34, 0.88)', color: '#ecfdf5', padding: '4px 10px', borderRadius: '999px', fontSize: '0.72rem', fontWeight: 700, border: '1px solid rgba(52, 211, 153, 0.45)' }}>
+                    Approchez ou éloignez légèrement la carte — lecture assistée anti-flou active
                   </div>
                 </div>
               )}
@@ -1603,6 +1740,20 @@ export default function VerifyCard({ setView = null, citizenUser = null, setCiti
                 </div>
               )}
             </div>
+
+            {cameraActive && !cameraError && torchAvailable && (
+              <div className="mb-2.5 d-flex justify-content-center">
+                <button
+                  type="button"
+                  onClick={toggleTorch}
+                  className={`btn btn-sm fw-bold px-3.5 py-2 d-inline-flex align-items-center gap-2 ${torchOn ? 'btn-warning' : 'btn-outline-secondary'}`}
+                  style={{ borderRadius: '12px', fontSize: '0.84rem' }}
+                >
+                  <ProIcon name="zap" />
+                  <span>{torchOn ? 'Éteindre la lampe torche' : 'Allumer la lampe torche'}</span>
+                </button>
+              </div>
+            )}
 
             {/* BOUTONS DE CAPTURE PHOTO DIRECTE (FONCTIONNE À 100% SUR TOUT MOBILE) */}
             <div className="d-flex flex-column gap-2 mb-3">

@@ -977,81 +977,219 @@ p {
   border-color: var(--border-color) !important;
 }
 
-/* Button contrast fixes for dark mode */
-.dark-theme .btn-light {
-  background-color: rgba(255, 255, 255, 0.22) !important;
+/* Universal Button Contrast Fixes (WCAG AA — Light & Dark modes) */
+.btn-primary-gradient,
+.btn-emerald,
+.btn-success,
+.bg-emerald {
+  background: linear-gradient(135deg, #059669 0%, #047857 100%) !important;
   color: #ffffff !important;
-  border: 1px solid rgba(255, 255, 255, 0.4) !important;
+  border: 1px solid #047857 !important;
+}
+
+.btn-primary-gradient:hover,
+.btn-emerald:hover,
+.btn-success:hover {
+  background: linear-gradient(135deg, #047857 0%, #065f46 100%) !important;
+  color: #ffffff !important;
+}
+
+.btn-warning,
+.dark-theme .btn-warning {
+  background-color: #d97706 !important;
+  color: #ffffff !important;
+  border: 1px solid #b45309 !important;
+}
+
+.btn-info,
+.dark-theme .btn-info {
+  background-color: #0284c7 !important;
+  color: #ffffff !important;
+  border: 1px solid #0369a1 !important;
+}
+
+.btn-danger,
+.dark-theme .btn-danger {
+  background-color: #dc2626 !important;
+  color: #ffffff !important;
+  border: 1px solid #b91c1c !important;
+}
+
+.btn-dark,
+.dark-theme .btn-dark {
+  background-color: #0f172a !important;
+  color: #ffffff !important;
+  border: 1px solid #0f172a !important;
+}
+
+.btn-light {
+  background-color: #f1f5f9 !important;
+  color: #0f172a !important;
+  border: 1px solid #cbd5e1 !important;
+}
+
+.btn-light.text-success {
+  color: #047857 !important;
+}
+
+.btn-light.text-primary {
+  color: #059669 !important;
+}
+
+.dark-theme .btn-light {
+  background-color: rgba(255, 255, 255, 0.2) !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(255, 255, 255, 0.38) !important;
+}
+
+.btn-outline-secondary {
+  background-color: #f8fafc !important;
+  color: #334155 !important;
+  border: 1.5px solid #cbd5e1 !important;
 }
 
 .dark-theme .btn-outline-secondary {
   background-color: rgba(255, 255, 255, 0.1) !important;
-  color: #ffffff !important;
-  border-color: rgba(255, 255, 255, 0.3) !important;
+  color: #f1f5f9 !important;
+  border: 1.5px solid rgba(255, 255, 255, 0.3) !important;
 }
 
-.dark-theme .btn-outline-primary,
 .btn-outline-primary {
-  background-color: rgba(5, 150, 105, 0.2) !important;
-  color: #10b981 !important;
-  border-color: #10b981 !important;
+  background-color: rgba(37, 99, 235, 0.08) !important;
+  color: #1d4ed8 !important;
+  border: 1.5px solid #2563eb !important;
 }
 
-.dark-theme .btn-outline-success,
-.btn-outline-success {
-  background-color: rgba(5, 150, 105, 0.25) !important;
+.btn-outline-primary:hover {
+  background-color: #2563eb !important;
   color: #ffffff !important;
-  border: 1px solid #10b981 !important;
 }
 
-.dark-theme .btn-outline-success:hover,
+.dark-theme .btn-outline-primary {
+  background-color: rgba(59, 130, 246, 0.22) !important;
+  color: #93c5fd !important;
+  border: 1.5px solid #60a5fa !important;
+}
+
+.dark-theme .btn-outline-primary:hover {
+  background-color: #2563eb !important;
+  color: #ffffff !important;
+}
+
+.btn-outline-success {
+  background-color: rgba(5, 150, 105, 0.1) !important;
+  color: #047857 !important;
+  border: 1.5px solid #059669 !important;
+}
+
 .btn-outline-success:hover {
   background-color: #059669 !important;
   color: #ffffff !important;
 }
 
-.dark-theme .btn-outline-info,
-.btn-outline-info {
-  background-color: rgba(2, 132, 199, 0.25) !important;
-  color: #ffffff !important;
-  border: 1px solid #38bdf8 !important;
+.dark-theme .btn-outline-success {
+  background-color: rgba(5, 150, 105, 0.25) !important;
+  color: #6ee7b7 !important;
+  border: 1.5px solid #10b981 !important;
 }
 
-.dark-theme .btn-outline-info:hover,
+.dark-theme .btn-outline-success:hover {
+  background-color: #059669 !important;
+  color: #ffffff !important;
+}
+
+.btn-outline-info {
+  background-color: rgba(2, 132, 199, 0.1) !important;
+  color: #0369a1 !important;
+  border: 1.5px solid #0284c7 !important;
+}
+
 .btn-outline-info:hover {
   background-color: #0284c7 !important;
   color: #ffffff !important;
 }
 
-.dark-theme .btn-danger,
-.btn-danger {
+.dark-theme .btn-outline-info {
+  background-color: rgba(2, 132, 199, 0.25) !important;
+  color: #7dd3fc !important;
+  border: 1.5px solid #38bdf8 !important;
+}
+
+.dark-theme .btn-outline-info:hover {
+  background-color: #0284c7 !important;
+  color: #ffffff !important;
+}
+
+.btn-outline-warning {
+  background-color: rgba(217, 119, 6, 0.1) !important;
+  color: #b45309 !important;
+  border: 1.5px solid #d97706 !important;
+}
+
+.btn-outline-warning:hover {
+  background-color: #d97706 !important;
+  color: #ffffff !important;
+}
+
+.dark-theme .btn-outline-warning {
+  background-color: rgba(245, 158, 11, 0.2) !important;
+  color: #fcd34d !important;
+  border: 1.5px solid #f59e0b !important;
+}
+
+.dark-theme .btn-outline-warning:hover {
+  background-color: #d97706 !important;
+  color: #ffffff !important;
+}
+
+.btn-outline-danger {
+  background-color: rgba(220, 38, 38, 0.08) !important;
+  color: #dc2626 !important;
+  border: 1.5px solid #ef4444 !important;
+}
+
+.btn-outline-danger:hover {
   background-color: #dc2626 !important;
   color: #ffffff !important;
-  border-color: #b91c1c !important;
+}
+
+.dark-theme .btn-outline-danger {
+  background-color: rgba(239, 68, 68, 0.2) !important;
+  color: #fca5a5 !important;
+  border: 1.5px solid #f87171 !important;
+}
+
+.dark-theme .btn-outline-danger:hover {
+  background-color: #dc2626 !important;
+  color: #ffffff !important;
+}
+
+.btn-outline-dark {
+  background-color: #f8fafc !important;
+  color: #0f172a !important;
+  border: 1.5px solid #334155 !important;
+}
+
+.btn-outline-dark:hover {
+  background-color: #0f172a !important;
+  color: #ffffff !important;
+}
+
+.dark-theme .btn-outline-dark {
+  background-color: rgba(255, 255, 255, 0.12) !important;
+  color: #f8fafc !important;
+  border: 1.5px solid #94a3b8 !important;
+}
+
+.dark-theme .btn-outline-dark:hover {
+  background-color: #f8fafc !important;
+  color: #0f172a !important;
 }
 
 .dark-theme .btn-secondary {
   background-color: #475569 !important;
   color: #ffffff !important;
   border-color: #334155 !important;
-}
-
-.dark-theme .btn-success {
-  background-color: #059669 !important;
-  color: #ffffff !important;
-  border-color: #047857 !important;
-}
-
-.dark-theme .btn-warning {
-  background-color: #d97706 !important;
-  color: #ffffff !important;
-  border-color: #b45309 !important;
-}
-
-.dark-theme .btn-info {
-  background-color: #0284c7 !important;
-  color: #ffffff !important;
-  border-color: #0369a1 !important;
 }
 
 /* Guard against white background buttons having unreadable white text in dark mode */

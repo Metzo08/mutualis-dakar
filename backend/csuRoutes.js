@@ -526,9 +526,9 @@ router.post('/api/cmu-card/:cmuNumber/unlock', async (req, res) => {
       } catch { /* table absente sur anciennes DB */ }
     }
 
-    // 4. Premier accès : tant qu'aucun access_code explicite n'a été changé par l'agent MSD,
-    // accepter les 4 derniers chiffres du téléphone de l'assuré (ex: 1289)
-    if (!valid && !explicitAccessCode) {
+    // 4. Premier accès : tant qu'aucun PIN personnel (storedPin) ni access_code explicite n'a été défini,
+    // accepter les 4 derniers chiffres du téléphone de l'assuré (désactivé dès qu'un code personnel est choisi)
+    if (!valid && !explicitAccessCode && !storedPin) {
       const phoneDigits = String(b.phone || '').replace(/[^0-9]/g, '');
       if (phoneDigits.length >= 4 && accessCode === phoneDigits.slice(-4)) {
         valid = true;
@@ -557,6 +557,7 @@ router.post('/api/cmu-card/:cmuNumber/unlock', async (req, res) => {
     return res.json({
       ok: true,
       unlocked: true,
+      mustChangePin: (!storedPin && !explicitAccessCode),
       token,
       cmuNumber: b.cmu_number || b.cmuNumber || cleanCode
     });
