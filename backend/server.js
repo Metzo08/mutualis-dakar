@@ -1579,6 +1579,41 @@ async function resolveChatbotReply({ message, lang, history, isVoiceInput, whisp
   const wWords = cleanW.split(/\s+/).filter(Boolean);
   const hasNuanceOrCompound = /(\bwalla\b|waladou|est-ce que|\baska\b|\bndax\b|\byépp\b|\byepp\b|\byiup\b|bounék|bu nekk|mëna jël|mënuñu|mounou|ëlëk|\bëmb\b|\bomba\b|enceinte|étant de|zhigien|djigin|jigéen|du fay|dafay fay|lutax|lu tax|générique|spécialité|am na yoo|am na yu|dafa am)/i.test(cleanW);
 
+  // ── INTERCEPTIONS INSTANTANÉES (0 ms & 0 token Groq) : SALUTATIONS, REMERCIEMENTS, FAQ SIMPLES ──
+  // Permet une réactivité humaine immédiate (< 400ms avec voix) et préserve le quota Groq (évite les 429).
+  if (wWords.length <= 7 && !hasNuanceOrCompound) {
+    if (/^(salamaalekum|asalaa\s*maalekum|salaam|na\s*nga\s*def|nanga\s*def|nangadef|j[àa]mm\s*rekk|zahara\s*nanga\s*def|nanga\s*def\s*zahara)$/i.test(cleanW)) {
+      return { response: CANONICAL_WOLOF_REPLIES.greeting, decodedText: message, replyLang: 'wo' };
+    }
+    if (/^(j[ëe]r[ëe]j[ëe]f|dieuredieuf|jerejef|jërëjëf\s*zahara)$/i.test(cleanW)) {
+      return { response: CANONICAL_WOLOF_REPLIES.jerejef, decodedText: 'Jërëjëf', replyLang: 'wo' };
+    }
+    if (/(dégg nga wolof|degg nga wolof|dingawolof|ndegu moulof|degu moulof|parles[- ]tu wolof|tu parles wolof)/i.test(cleanW)) {
+      return { response: CANONICAL_WOLOF_REPLIES.wolof_confirm, decodedText: 'Dégg nga wolof bu baax ?', replyLang: 'wo' };
+    }
+    if (!speaksWolof && !speaksEnglish && /^(bonjour|salut|bonsoir|coucou|bonjour\s+zahara|salut\s+zahara|bonsoir\s+zahara)$/i.test(cleanW)) {
+      return {
+        response: `${temporal.salutationFr} Je suis Zahara, votre conseillère SenMutuelles. Comment puis-je vous aider aujourd'hui ?`,
+        replyLang: 'fr'
+      };
+    }
+    if (!speaksWolof && !speaksEnglish && /^(merci|merci\s+beaucoup|merci\s+zahara)$/i.test(cleanW)) {
+      return {
+        response: "Avec plaisir ! N'hésitez pas si vous avez une autre question sur vos droits SenMutuelles.",
+        replyLang: 'fr'
+      };
+    }
+    if (!speaksWolof && !speaksEnglish && /(quel est le tarif|tarif annuel|combien co[uû]te|prix de la cotisation|prix adhésion|montant cotisation)/i.test(cleanW)) {
+      return {
+        response: "La cotisation annuelle UNAMUSC est de 4 500 FCFA par personne (1 000 FCFA la carte plus 3 500 FCFA de cotisation), payable par Wave ou Orange Money.",
+        replyLang: 'fr'
+      };
+    }
+    if (speaksWolof && /(cotisation|tarif|prix|ñata|ñaata|combien|\bfay\b|xaalis|4\s*500|4500)/i.test(cleanW) && !/(hopital|opitaal|feebar|maternite|maternité|pharmacie|garab|suspend|eleve|élève|daara)/i.test(cleanW)) {
+      return { response: CANONICAL_WOLOF_REPLIES.tarifs, decodedText: "Ñaata la cotisation bi ?", replyLang: 'wo' };
+    }
+  }
+
   const hasLiveLlm = Boolean(process.env.GROQ_API_KEY || process.env.GEMINI_API_KEY);
   if (!hasLiveLlm && speaksWolof && wWords.length <= 6 && !hasNuanceOrCompound) {
     // 1. Tarifs / Cotisations / Prix simples
@@ -1722,14 +1757,18 @@ FORMAT JSON STRICT :
         : message;
 
       const groqStarted = Date.now();
-      const groqRes = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-        method: 'POST',
-        headers: {
-          'Authorization': 'Bearer ' + process.env.GROQ_API_KEY,
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          model: 'openai/gpt-oss-120b',
+      const groqModels = [
+        process.env.GROQ_CHAT_MODEL || 'openai/gpt-oss-20b',
+        'qwen/qwen3.8-27b'
+      ];
+      let groqModel = groqModels[0];
+      let groqRes = null;
+      for (const candidateModel of groqModels) {
+        groqModel = candidateModel;
+        const bodyPayload = {
+          model: candidateModel,
+          temperature: 0.3,
+          max_tokens: 260,
           messages: [
             { role: 'system', content: unifiedSystemPrompt },
             ...((history || []).slice(-4).map(h => ({
@@ -1739,9 +1778,22 @@ FORMAT JSON STRICT :
             { role: 'user', content: groqUserContent }
           ],
           response_format: { type: 'json_object' }
-        }),
-        signal: AbortSignal.timeout(7500)
-      });
+        };
+        if (candidateModel.includes('gpt-oss')) {
+          bodyPayload.reasoning_effort = 'low';
+        }
+        groqRes = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+          method: 'POST',
+          headers: {
+            'Authorization': 'Bearer ' + process.env.GROQ_API_KEY,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify(bodyPayload),
+          signal: AbortSignal.timeout(5000)
+        });
+        if (groqRes.ok) break;
+        if (groqRes.status !== 429 && groqRes.status < 500) break;
+      }
 
       if (groqRes.ok) {
         const gData = await groqRes.json();
@@ -1752,8 +1804,8 @@ FORMAT JSON STRICT :
         const topic = String(parsed?.topic || '').trim().toLowerCase();
         const decoded = parsed?.decodedText && parsed.decodedText !== message ? parsed.decodedText : undefined;
 
-        // Réponses canoniques Wolof (0 ms sur cache unifié Pocket-TTS galsenai_female)
-        if (false && effectiveLang === 'wo' && CANONICAL_WOLOF_REPLIES[topic]) {
+        // Réponses canoniques Wolof ultra-naturelles (0 ms sur cache audio) si topic canonique sans réponse custom longue
+        if (effectiveLang === 'wo' && CANONICAL_WOLOF_REPLIES[topic] && (!parsed.response || parsed.response.trim().length < 18)) {
           console.log(`[Chatbot Groq Semantic Router] ${Date.now() - groqStarted}ms -> lang=wo topic=${topic} (cache)`);
           return { response: CANONICAL_WOLOF_REPLIES[topic], decodedText: decoded, replyLang: 'wo' };
         }
@@ -1777,10 +1829,12 @@ FORMAT JSON STRICT :
                 'Content-Type': 'application/json'
               },
               body: JSON.stringify({
-                model: 'openai/gpt-oss-120b',
+                model: groqModel,
+                temperature: 0.3,
+                max_tokens: 180,
                 messages: [{ role: 'user', content: synthPrompt }]
               }),
-              signal: AbortSignal.timeout(7500)
+              signal: AbortSignal.timeout(5000)
             });
             if (synthRes.ok) {
               const sData = await synthRes.json();
@@ -1862,13 +1916,14 @@ app.post('/api/chatbot/voice', async (req, res) => {
     };
 
     const runHubertWolof = async () => {
-      if (!useHubertWolof) return { text: '' };
+      const hubertUrl = process.env.HUBERT_ASR_URL || '';
+      if (!useHubertWolof || !hubertUrl) return { text: '' };
       try {
-        const hRes = await fetch('http://127.0.0.1:5005/asr', {
+        const hRes = await fetch(hubertUrl, {
           method: 'POST',
           headers: { 'Content-Type': mimeType || 'audio/wav' },
           body: audioBuf,
-          signal: AbortSignal.timeout(8500)
+          signal: AbortSignal.timeout(4500)
         });
         if (!hRes.ok) return { text: '' };
         const hData = await hRes.json();
@@ -2071,55 +2126,33 @@ async function handleTtsRequest(req, res) {
       }
     }
 
-    // 1. Serveur Neural TTS Persistant (port 5005) — envoie le texte brut, ttsServer.py normalise en pur Wolof
-    try {
-      const ttsRes = await fetch(`http://127.0.0.1:5005/tts?text=${encodeURIComponent(cleanText)}&lang=${langKey}&rate=-3%`, {
-        signal: AbortSignal.timeout(isWolof ? 45000 : 12000)
-      });
-      if (ttsRes.ok) {
-        const audioBuf = Buffer.from(await ttsRes.arrayBuffer());
-        const cType = ttsRes.headers.get('content-type') || 'audio/wav';
-        if (audioBuf.length > 500) {
-          res.setHeader('Content-Type', cType);
-          res.setHeader('X-TTS-Cache', ttsRes.headers.get('x-tts-cache') || 'DYNAMIC_NEURAL');
-          return res.send(audioBuf);
-        }
-      }
-    } catch (ttsErr) {
-      console.warn('[TTS Request] Erreur serveur 5005 :', ttsErr.message);
-    }
-
-    // 2. Repli Piper (STRICTEMENT RÉSERVÉ AU FRANÇAIS - INTERDIT EN WOLOF ET ANGLAIS)
-    if (!isWolof && !isEnglish) {
+    // 1. Serveur Oolel / Pocket-TTS externe optionnel (UNIQUEMENT si TTS_SERVER_URL est configuré)
+    if (process.env.TTS_SERVER_URL) {
       try {
-        const piperUrl = process.env.OPEN_SOURCE_TTS_URL || 'http://127.0.0.1:5001/api/tts';
-        const piperRes = await fetch(piperUrl, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ text: cleanText, language: 'fr' }),
-          signal: AbortSignal.timeout(8000)
+        const ttsRes = await fetch(`${process.env.TTS_SERVER_URL.replace(/\/$/, '')}/tts?text=${encodeURIComponent(cleanText)}&lang=${langKey}&rate=-2%`, {
+          signal: AbortSignal.timeout(isWolof ? 8000 : 5000)
         });
-        if (piperRes.ok) {
-          const audioBuf = Buffer.from(await piperRes.arrayBuffer());
-          res.setHeader('Content-Type', piperRes.headers.get('content-type') || 'audio/wav');
-          res.setHeader('X-TTS-Cache', 'REPLI_PIPER_FR');
-          return res.send(audioBuf);
+        if (ttsRes.ok) {
+          const audioBuf = Buffer.from(await ttsRes.arrayBuffer());
+          const cType = ttsRes.headers.get('content-type') || 'audio/wav';
+          if (audioBuf.length > 500) {
+            res.setHeader('Content-Type', cType);
+            res.setHeader('X-TTS-Cache', ttsRes.headers.get('x-tts-cache') || 'EXTERNAL_NEURAL');
+            return res.send(audioBuf);
+          }
         }
-      } catch (pErr) {
-        console.warn('[TTS Request] Repli Piper FR en échec :', pErr.message);
-      }
-    } else {
-      // Repli Wolof sur le message d'aide natif pré-généré
-      const fallbackHash = crypto.createHash('md5').update('wo_dégguma bu baax sa wax ji. mën nga ma laaj ci wallu tarifs, hôpitaux, pharmacie, maternité walla csu. lan nga bëgg xam ?').digest('hex');
-      const fallbackWav = path.join(ttsCacheDir, fallbackHash + '.wav');
-      if (fs.existsSync(fallbackWav)) {
-        res.setHeader('Content-Type', 'audio/wav');
-        res.setHeader('X-TTS-Cache', 'REPLI_WOLOF_NATIVE');
-        return res.sendFile(fallbackWav);
+      } catch (ttsErr) {
+        console.warn('[TTS Request] Serveur externe ignoré :', ttsErr.message);
       }
     }
 
-    res.status(500).json({ error: 'Synthèse vocale temporairement indisponible.' });
+    // 2. Moteur Neural TTS intégré (RAM 0ms -> Disque 2ms -> ElevenLabs -> Edge Neural Vivienne/Denise -> Google TTS MP3)
+    const { synthesizeSpeech } = require('./neuralTts.js');
+    const result = await synthesizeSpeech({ text: cleanText, langKey, cacheDir: ttsCacheDir });
+    res.setHeader('Content-Type', result.contentType || 'audio/mpeg');
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    res.setHeader('X-TTS-Cache', result.source || 'NEURAL_TTS');
+    return res.send(result.buffer);
   } catch (err) {
     console.error('Erreur synthétiseur vocale backend :', err.message);
     res.status(500).json({ error: 'Erreur lors de la génération de la voix.' });

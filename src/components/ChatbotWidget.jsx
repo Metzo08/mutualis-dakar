@@ -211,8 +211,8 @@ export default function ChatbotWidget({ lang, setView }) {
             if (!speechStartedAt) speechStartedAt = now;
             lastLoudAt = now;
           }
-          // Fin de phrase détectée : parole > 350ms suivie de 950ms de silence
-          if (speechStartedAt && (now - speechStartedAt) > 320 && (now - lastLoudAt) > 1500) {
+          // Fin de phrase détectée : parole > 300ms suivie de 750ms de silence (réactivité humaine)
+          if (speechStartedAt && (now - speechStartedAt) > 300 && (now - lastLoudAt) > 750) {
             vadCallbacks.onSilenceAfterSpeech();
             return;
           }
@@ -347,7 +347,7 @@ export default function ChatbotWidget({ lang, setView }) {
           if (isVoiceInput && interactionMode === 'voice') {
             setTimeout(() => {
               if (startListeningRef.current) startListeningRef.current();
-            }, 500);
+            }, 250);
           }
         }, data.replyLang || null);
       }

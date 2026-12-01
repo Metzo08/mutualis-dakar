@@ -11,9 +11,11 @@
  */
 
 const TTS_BACKEND_URL = (() => {
-  // Base dynamique : suit le hostname courant (PC ou IP LAN pour le mobile)
+  if (typeof window !== 'undefined' && typeof window.API_BASE_URL === 'string') {
+    return window.API_BASE_URL + '/api/tts';
+  }
   if (typeof window !== 'undefined' && window.location.port) {
-    return (window.API_BASE_URL || 'http://' + window.location.hostname + ':5000') + '/api/tts';
+    return 'http://' + window.location.hostname + ':5000/api/tts';
   }
   return '/api/tts';
 })();
@@ -203,7 +205,7 @@ async function speakViaBackendTTS(text, provider, lang, seqId, onStart, onEnd) {
       };
 
       // Watchdog de DÉMARRAGE uniquement (jamais pendant la lecture)
-      const timeoutMs = (lang === 'wo' || lang === 'wolof') ? 45000 : 12000;
+      const timeoutMs = (lang === 'wo' || lang === 'wolof') ? 9500 : 8000;
       startWatchdog = setTimeout(() => {
         if (!started) finish(false);
       }, timeoutMs);
@@ -362,12 +364,8 @@ export async function speakCleanText(textToSpeak, lang = 'fr', onStart = null, o
     if (ok && thisSeq === currentSpeechSeq) return;
   }
 
-  // Repli navigateur (fr-FR) uniquement pour le français : INTERDIT en Wolof !
+  // Repli navigateur ultime (uniquement si le serveur TTS est hors ligne)
   if (thisSeq === currentSpeechSeq) {
-    if (lang === 'wo' || lang === 'wolof') {
-      if (onEnd) onEnd();
-      return;
-    }
     speakViaBrowserFallback(cleanedText, lang, thisSeq, onStart, onEnd);
   }
 }
