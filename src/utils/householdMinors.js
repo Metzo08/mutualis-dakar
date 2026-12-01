@@ -128,6 +128,19 @@ const normalizeFlatMinor = (m) => {
  *                  Tableau vide si `currentMember` n'est pas chef de ménage
  *                  ou n'a aucun mineur à charge.
  */
+/**
+ * Détermine le code du chef de ménage dans un groupe :
+ * plus petit suffixe numérique parmi les adultes (>= 18 ans),
+ * ou à défaut plus petit suffixe du groupe.
+ */
+const resolveGroupHeadCode = (group) => {
+  if (!Array.isArray(group) || group.length === 0) return '';
+  const sorted = [...group].sort((a, b) => suffixRank(a.cmuNumber) - suffixRank(b.cmuNumber));
+  const firstAdult = sorted.find((m) => !isFlatMinor(m));
+  const head = firstAdult || sorted[0];
+  return String(head.cmuNumber || '').trim().toUpperCase();
+};
+
 export const resolveMinorDependents = (members, currentMember) => {
   if (!currentMember) return [];
   const list = Array.isArray(members) ? members.filter(Boolean) : [];
@@ -137,31 +150,36 @@ export const resolveMinorDependents = (members, currentMember) => {
   const push = (minor) => {
     if (!minor) return;
     const key = (minor.cmuNumber || minor.cmuCode || minor.name || '').toString().toUpperCase();
-    if (key && seen.has(key)) return; // dédoublonne imbriqué vs plat
+    if (key && seen.has(key)) return; // dédoublonne serveur vs imbriqué vs plat
     if (key) seen.add(key);
     out.push(minor);
   };
 
-  // ── 1. Mineurs IMBRIQUÉS (import Excel) ──────────────────────────────
+  // ── 0. Mineurs déjà résolus côté serveur (GET /api/beneficiaries) ─────
+  for (const d of (currentMember.minorDependents || [])) {
+    if (d && !d.isMajor) push(normalizeNestedMinor(d));
+  }
+
+  // ── 1. Mineurs IMBRIQUÉS (import Excel ou familyMembers) ─────────────
   // On respecte le flag `isMajor` historique (rétro-compatibilité) sans le
   // recalculer : c'est la source de vérité de ce chemin d'import.
-  for (const d of (currentMember.dependents || [])) {
+  for (const d of (currentMember.dependents || currentMember.familyMembers || [])) {
     if (d && !d.isMajor) push(normalizeNestedMinor(d));
   }
 
   // ── 2. Mineurs PLATS « sœurs » (API) ─────────────────────────────────
-  // Uniquement si `currentMember` est le chef du groupe de base : une fiche
-  // sœur majeure a sa propre carte et ne prend pas les mineurs en charge.
+  // Uniquement si `currentMember` est le chef adulte du groupe de base :
+  // une fiche sœur majeure non-chef a sa propre carte et ne porte pas les mineurs.
   const base = householdBase(currentMember.cmuNumber);
   if (base) {
-    const currentRank = suffixRank(currentMember.cmuNumber);
+    const currentCode = String(currentMember.cmuNumber || '').trim().toUpperCase();
     const siblings = list.filter((m) => householdBase(m.cmuNumber) === base);
-    const isHead = siblings.every((s) => suffixRank(s.cmuNumber) >= currentRank);
+    const headCode = resolveGroupHeadCode(siblings);
 
-    if (isHead) {
+    if (headCode && headCode === currentCode) {
       for (const sib of siblings) {
         if (sib === currentMember) continue;
-        if (String(sib.cmuNumber || '') === String(currentMember.cmuNumber || '')) continue;
+        if (String(sib.cmuNumber || '').trim().toUpperCase() === currentCode) continue;
         if (sib.isMajor === true) continue;      // ayant droit majeur déclaré
         if (!isFlatMinor(sib)) continue;         // âge < 18 ans uniquement
         push(normalizeFlatMinor(sib));
@@ -179,7 +197,7 @@ export const resolveMinorDependents = (members, currentMember) => {
  * Sert à RETIRER ces fiches de la liste des cartes IMPRIMABLES : un enfant
  * mineur n'a pas sa propre carte, il est pris en charge sur celle de son
  * adhérent. Reprend EXACTEMENT la règle de `resolveMinorDependents` (chef =
- * rang de suffixe minimal du groupe de base), pour que les deux restent
+ * plus petit suffixe adulte du groupe de base), pour que les deux restent
  * cohérents : une fiche est exclue ⟺ elle est rattachée au chef.
  *
  * @param {Array} members — registre complet.
@@ -199,14 +217,14 @@ export const collectAttachedMinorIds = (members) => {
   }
 
   for (const group of byBase.values()) {
+    const headCode = resolveGroupHeadCode(group);
     for (const m of group) {
-      const rank = suffixRank(m.cmuNumber);
-      const isHead = group.every((s) => suffixRank(s.cmuNumber) >= rank);
-      if (isHead) continue;          // le chef a sa propre carte
-      if (m.isMajor === true) continue; // ayant droit majeur → sa carte
-      if (!isFlatMinor(m)) continue;    // >= 18 ans → sa propre carte
+      const mCode = String(m.cmuNumber || '').trim().toUpperCase();
+      if (mCode && mCode === headCode) continue; // le chef a sa propre carte
+      if (m.isMajor === true) continue;          // ayant droit majeur → sa carte
+      if (!isFlatMinor(m)) continue;             // >= 18 ans → sa propre carte
       if (m.id) ids.add(m.id);
-      if (m.cmuNumber) ids.add(String(m.cmuNumber).toUpperCase());
+      if (m.cmuNumber) ids.add(mCode);
     }
   }
 

@@ -7,6 +7,11 @@ const { validate } = require('./validateMiddleware');
 const { parsePagination } = require('./pagination');
 const { authenticateToken, requireRole, normalizeRole, JWT_SECRET } = require('./rbac');
 const {
+  householdBase,
+  buildHouseholdDependents,
+  fetchHouseholdSiblings
+} = require('./householdHelper');
+const {
   claimCreateSchema,
   claimStatusSchema,
   csuProgramCreateSchema,
@@ -292,6 +297,7 @@ router.get('/api/cmu-card/:cmuNumber', async (req, res) => {
 
     let b = null;
     let familyRows = [];
+    let siblingRows = [];
     let cotisationsRows = [];
     let guaranteeRows = [];
     let orderRows = [];
@@ -323,13 +329,15 @@ router.get('/api/cmu-card/:cmuNumber', async (req, res) => {
       }
       if (bRes.rows.length > 0) {
         b = bRes.rows[0];
-        const [fRes, cRes, gRes, oRes] = await Promise.all([
+        const [fRes, sibRes, cRes, gRes, oRes] = await Promise.all([
           query('SELECT id, name, relation, age FROM family_members WHERE beneficiary_id = $1 ORDER BY id ASC', [b.id]).catch(() => ({ rows: [] })),
+          fetchHouseholdSiblings(query, b.cmu_number || cleanCode).catch(() => []),
           query('SELECT id, amount, payment_method, period_start, period_end, status, created_at FROM cotisations WHERE beneficiary_id = $1 ORDER BY created_at DESC LIMIT 5', [b.id]).catch(() => ({ rows: [] })),
           query('SELECT id, validation_code, medical_act, estimated_amount, guaranteed_percentage, max_amount, status, created_at FROM guarantee_letters WHERE beneficiary_id = $1 ORDER BY created_at DESC LIMIT 5', [b.id]).catch(() => ({ rows: [] })),
           query('SELECT id, total_amount, status, created_at FROM purchase_orders WHERE beneficiary_id = $1 ORDER BY created_at DESC LIMIT 5', [b.id]).catch(() => ({ rows: [] }))
         ]);
         familyRows = fRes.rows || [];
+        siblingRows = sibRes || [];
         cotisationsRows = cRes.rows || [];
         guaranteeRows = gRes.rows || [];
         orderRows = oRes.rows || [];
@@ -352,6 +360,10 @@ router.get('/api/cmu-card/:cmuNumber', async (req, res) => {
         if (match) {
           b = match;
           familyRows = match.family_members || match.familyMembers || [];
+          const matchBase = householdBase(match.cmu_number || match.cmuNumber);
+          siblingRows = matchBase
+            ? all.filter((item) => householdBase(item.cmu_number || item.cmuNumber) === matchBase)
+            : [];
         }
       } catch (fbErr) {
         console.warn('[cmu-card] fallbackStore indisponible :', fbErr.message);
@@ -388,22 +400,12 @@ router.get('/api/cmu-card/:cmuNumber', async (req, res) => {
     }
     const isValid = effectiveStatus === 'active' && !isCardBlocked;
 
-    // Nomenclature officielle des pris en charge : .1 (adhérent) → .2, .3, .4...
-    const principalBaseCode = String(b.cmu_number || b.cmuNumber || cleanCode).replace(/\.\d+$/, '');
-    const normalizedFamily = (familyRows || []).map((f, idx) => {
-      const ageNum = Number(f.age || 0);
-      const isMajor = ageNum >= 18;
-      const memberPos = idx + 2;
-      return {
-        id: f.id || `fam_${idx + 1}`,
-        name: f.name,
-        relation: f.relation || (isMajor ? 'Ayant droit' : 'Enfant mineur'),
-        age: ageNum,
-        isMajor,
-        codeSuffix: `.${memberPos}`,
-        cmuCode: `${principalBaseCode}.${memberPos}`
-      };
-    });
+    // Fusion unifiée des ayants droit mineurs (fiches sœurs du ménage dans beneficiaries + table family_members)
+    const {
+      familyMembers: resolvedFamily,
+      dependents: resolvedDependents,
+      minorDependents: resolvedMinors
+    } = buildHouseholdDependents(b, siblingRows, familyRows);
 
     res.json({
       id: b.id,
@@ -433,9 +435,9 @@ router.get('/api/cmu-card/:cmuNumber', async (req, res) => {
       schoolName: b.school_name || b.schoolName || '',
       photoUrl: b.photo_url || b.photoUrl || null,
       mustChangePin: !b.pin_changed_at,
-      familyMembers: normalizedFamily,
-      dependents: normalizedFamily,
-      minorDependents: normalizedFamily.filter((f) => !f.isMajor),
+      familyMembers: resolvedFamily,
+      dependents: resolvedDependents,
+      minorDependents: resolvedMinors,
       cotisations: cotisationsRows,
       guaranteeLetters: guaranteeRows,
       purchaseOrders: orderRows,

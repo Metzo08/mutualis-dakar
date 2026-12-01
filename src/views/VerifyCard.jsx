@@ -4,7 +4,7 @@ import QRCode from 'qrcode';
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { generateOfficialPdf } from '../utils/pdfGenerator';
-import { getAdherentCode } from '../utils/csuFormatter';
+import { getAdherentCode, calculateAge as calcExactAge } from '../utils/csuFormatter';
 import { speakCleanText } from '../services/voiceAudioService';
 import SecurePhoto from '../components/SecurePhoto';
 import ProIcon from '../components/ProIcon';
@@ -2429,6 +2429,89 @@ export default function VerifyCard({ setView = null, citizenUser = null, setCiti
               </div>
             </div>
 
+            {/* 👨‍👩‍👧‍👦 AYANT(S) DROIT MINEUR(S) RATTACHÉ(S) À LA CARTE — VISIBLE DÈS LE SCAN QR */}
+            {(() => {
+              const scannedMinors = (result.minorDependents && result.minorDependents.length > 0)
+                ? result.minorDependents
+                : (result.dependents || result.familyMembers || []).filter((d) => d && !d.isMajor);
+              if (!scannedMinors || scannedMinors.length === 0) return null;
+              const baseCmu = String(getAdherentCode(result.cmuNumber) || '').replace(/\.\d+$/, '');
+              return (
+                <div
+                  className="p-3 p-md-4 my-4 rounded-4"
+                  style={{
+                    background: 'rgba(5, 150, 105, 0.08)',
+                    border: '2px solid #059669',
+                    borderRadius: '20px'
+                  }}
+                >
+                  <div className="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
+                    <div className="d-flex align-items-center gap-2">
+                      <ProIcon name="baby" color="#059669" />
+                      <strong style={{ fontSize: '0.96rem', color: '#047857' }}>
+                        Ayant(s) droit mineur(s) rattaché(s) à cette carte
+                      </strong>
+                    </div>
+                    <span
+                      className="badge fw-bold px-3 py-1.5"
+                      style={{ background: '#059669', color: '#ffffff', borderRadius: '10px', fontSize: '0.8rem' }}
+                    >
+                      {scannedMinors.length} enfant(s) couvert(s)
+                    </span>
+                  </div>
+
+                  <div className="row g-2">
+                    {scannedMinors.map((child, idx) => {
+                      const exactAge = child.birthDate ? calcExactAge(child.birthDate) : null;
+                      const ageDisplay = exactAge && exactAge.formatted
+                        ? exactAge.formatted
+                        : (child.age ? `${child.age} ans` : 'Mineur (< 18 ans)');
+                      const childCode = child.cmuCode || child.cmuNumber || `${baseCmu}.${String(child.codeSuffix || `M${idx + 1}`).replace(/^\.+/, '')}`;
+                      const birthLabel = child.birthDate
+                        ? (String(child.birthDate).includes('-') && String(child.birthDate).split('-').length === 3
+                            ? String(child.birthDate).split('-').reverse().join('/')
+                            : child.birthDate)
+                        : '';
+                      return (
+                        <div key={child.id || childCode || idx} className="col-12 col-md-6">
+                          <div
+                            className="p-3 rounded-3 h-100"
+                            style={{
+                              background: 'var(--bg-card)',
+                              border: '1.5px solid rgba(5, 150, 105, 0.35)',
+                              borderRadius: '14px'
+                            }}
+                          >
+                            <div className="d-flex align-items-center justify-content-between gap-2 mb-1 flex-wrap">
+                              <strong style={{ fontSize: '0.94rem', color: 'var(--text-main)' }}>
+                                {child.name || `${child.firstName || ''} ${child.lastName || ''}`.trim()}
+                              </strong>
+                              <span
+                                className="badge fw-bold"
+                                style={{ background: 'rgba(5, 150, 105, 0.14)', color: '#047857', fontSize: '0.74rem', borderRadius: '8px' }}
+                              >
+                                {child.relation || (child.gender === 'F' ? 'Fille (Mineur)' : 'Fils (Mineur)')}
+                              </span>
+                            </div>
+                            <div style={{ fontSize: '0.8rem', color: 'var(--text-sub)', lineHeight: 1.5 }}>
+                              <div>
+                                Code CSU : <strong className="font-monospace" style={{ color: '#047857' }}>{childCode}</strong>
+                              </div>
+                              <div>
+                                {birthLabel ? <>Né(e) le <strong>{birthLabel}</strong> • </> : null}
+                                Âge : <strong>{ageDisplay}</strong>
+                                {child.birthPlace ? <> • {child.birthPlace}</> : null}
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })()}
+
             {/* 📱 BLOC QR CODE CENTRÉ AVEC ROTATION DYNAMIQUE 15 SECONDES */}
             <div className="p-4 p-md-5 text-center my-4 rounded-4" style={{ background: 'var(--bg-card)', border: '2px solid #059669', borderRadius: '24px', boxShadow: '0 10px 30px rgba(5, 150, 105, 0.12)' }}>
               <div className="d-flex align-items-center justify-content-center gap-2 mb-3">
@@ -2741,17 +2824,19 @@ export default function VerifyCard({ setView = null, citizenUser = null, setCiti
                   ? result.minorDependents
                   : ((result.dependents || []).filter(d => !d.isMajor));
 
+                const baseCmuForChildren = String(getAdherentCode(result.cmuNumber) || '').replace(/\.\d+$/, '');
                 const childrenList = (rawChildren || []).map((child, idx) => {
-                  const birthYear = parseInt((child.birthDate || '2018').split('/').pop(), 10) || 2018;
-                  const calculatedAge = Math.max(1, new Date().getFullYear() - birthYear);
-                  const isFemale = child.gender === 'F' || child.relation === 'Fille' || (child.name && (child.name.toLowerCase().includes('fatou') || child.name.toLowerCase().includes('awa') || child.name.toLowerCase().includes('coumba') || child.name.toLowerCase().includes('khady') || child.name.toLowerCase().includes('mariama') || child.name.toLowerCase().includes('mbayang') || child.name.toLowerCase().includes('ndeye') || child.name.toLowerCase().includes('aminata') || child.name.toLowerCase().includes('astou')));
+                  const exact = child.birthDate ? calcExactAge(child.birthDate) : null;
+                  const calculatedAge = (exact && exact.formatted) ? exact.years : (Number.isFinite(Number(child.age)) ? Number(child.age) : 6);
+                  const isFemale = child.gender === 'F' || String(child.relation || '').toLowerCase().includes('fille') || (child.name && (child.name.toLowerCase().includes('fatou') || child.name.toLowerCase().includes('awa') || child.name.toLowerCase().includes('coumba') || child.name.toLowerCase().includes('khady') || child.name.toLowerCase().includes('mariama') || child.name.toLowerCase().includes('mbayang') || child.name.toLowerCase().includes('ndeye') || child.name.toLowerCase().includes('aminata') || child.name.toLowerCase().includes('astou')));
+                  const cleanSuffix = String(child.codeSuffix || `M${idx + 1}`).replace(/^\.+/, '');
                   return {
                     id: child.id || `child_${idx}`,
                     name: child.name,
-                    cmuCode: child.cmuCode || `${getAdherentCode(result.cmuNumber)}.${child.codeSuffix || 'M' + (idx + 1)}`,
+                    cmuCode: child.cmuCode || child.cmuNumber || `${baseCmuForChildren}.${cleanSuffix}`,
                     relation: isFemale ? 'Fille' : 'Fils',
                     gender: isFemale ? 'F' : 'M',
-                    age: child.age || calculatedAge,
+                    age: Number.isFinite(Number(child.age)) && Number(child.age) > 0 ? Number(child.age) : calculatedAge,
                     birthDate: child.birthDate,
                     photoUrl: child.photoUrl || '/csu_profile_hero_real.png',
                     vaccines: child.vaccines || (calculatedAge <= 5 ? 'PEV 0-5 ans (BCG, polio, pentavalent, rougeole)' : isFemale && calculatedAge >= 9 && calculatedAge <= 14 ? 'Vaccin anti-VPH (Col de l\'utérus) 100% Gratuit' : 'PEV à jour'),
@@ -2899,22 +2984,29 @@ export default function VerifyCard({ setView = null, citizenUser = null, setCiti
 
               {/* 👨‍👩‍👧‍👦 SECTION OBLIGATOIRE : ENFANTS MINEURS À CHARGE (< 18 ANS) */}
               {(() => {
-                const childrenList = (result.minorDependents && result.minorDependents.length > 0)
+                const baseCmuForMinors = String(getAdherentCode(result.cmuNumber) || '').replace(/\.\d+$/, '');
+                const rawMinors = (result.minorDependents && result.minorDependents.length > 0)
                   ? result.minorDependents
-                  : ((result.dependents || []).filter(d => !d.isMajor).map((child, idx) => ({
-                      id: `child_${idx}`,
-                      name: child.name,
-                      cmuCode: `${getAdherentCode(result.cmuNumber)}.${child.codeSuffix || 'M' + (idx + 1)}`,
-                      relation: child.gender === 'F' ? 'Fille (Enfant mineur)' : 'Fils (Enfant mineur)',
-                      age: Math.max(1, new Date().getFullYear() - parseInt((child.birthDate || '2018').split('/').pop(), 10) || 6),
-                      birthDate: child.birthDate,
-                      photoUrl: child.photoUrl || '/csu_profile_hero_real.png',
-                      hasOfficialPhoto: child.hasOfficialPhoto,
-                      photoStatus: child.photoStatus || 'PHOTO_OK',
-                      bloodGroup: child.bloodGroup || '',
-                      vaccines: child.vaccines || 'PEV 100% à jour',
-                      antecedents: child.antecedents || 'Développement pédiatrique normal'
-                    }))) || result.familyMembers || [];
+                  : ((result.dependents || result.familyMembers || []).filter((d) => d && !d.isMajor));
+                const childrenList = rawMinors.map((child, idx) => {
+                  const exact = child.birthDate ? calcExactAge(child.birthDate) : null;
+                  const ageVal = (exact && exact.formatted) ? exact.years : (Number.isFinite(Number(child.age)) ? Number(child.age) : 6);
+                  const cleanSuffix = String(child.codeSuffix || `M${idx + 1}`).replace(/^\.+/, '');
+                  return {
+                    id: child.id || `child_${idx}`,
+                    name: child.name || `${child.firstName || ''} ${child.lastName || ''}`.trim(),
+                    cmuCode: child.cmuCode || child.cmuNumber || `${baseCmuForMinors}.${cleanSuffix}`,
+                    relation: child.relation || (child.gender === 'F' ? 'Fille (Enfant mineur)' : 'Fils (Enfant mineur)'),
+                    age: ageVal,
+                    birthDate: child.birthDate,
+                    photoUrl: child.photoUrl || '/csu_profile_hero_real.png',
+                    hasOfficialPhoto: child.hasOfficialPhoto,
+                    photoStatus: child.photoStatus || 'PHOTO_OK',
+                    bloodGroup: child.bloodGroup || '',
+                    vaccines: child.vaccines || 'PEV 100% à jour',
+                    antecedents: child.antecedents || 'Développement pédiatrique normal'
+                  };
+                });
 
                 if (!childrenList || childrenList.length === 0) return null;
 

@@ -100,7 +100,11 @@ const fromApi = (b) => {
     // Une carte déjà imprimée avec l'un d'eux doit retrouver CE porteur : le
     // scan du QR passe par ici (getCardByCode).
     mergedCodes: Array.isArray(b.mergedCodes) ? b.mergedCodes : [],
-    dependents: Array.isArray(b.dependents) ? b.dependents : []
+    familyMembers: Array.isArray(b.familyMembers) ? b.familyMembers : [],
+    dependents: Array.isArray(b.dependents) && b.dependents.length > 0
+      ? b.dependents
+      : (Array.isArray(b.familyMembers) ? b.familyMembers : []),
+    minorDependents: Array.isArray(b.minorDependents) ? b.minorDependents : []
   };
 };
 

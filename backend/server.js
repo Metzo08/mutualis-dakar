@@ -24,6 +24,12 @@ require('dotenv').config();
 
 const { validate } = require('./validateMiddleware');
 const { parsePagination } = require('./pagination');
+const {
+  householdBase,
+  buildHouseholdDependents,
+  fetchHouseholdSiblings,
+  fetchHouseholdSiblingsBatch
+} = require('./householdHelper');
 const csuRoutes = require('./csuRoutes');
 const additionalRoutes = require('./additionalRoutes');
 const dynamicRoutes = require('./dynamicRoutes');
@@ -458,8 +464,16 @@ app.post('/api/auth/citizen/login', validate(citizenLoginSchema), async (req, re
       }
     }
 
-    // Get family members
-    const fRes = await query('SELECT * FROM family_members WHERE beneficiary_id = $1 ORDER BY id ASC', [user.id]);
+    // Get family members (table family_members + fiches sœurs mineures dans beneficiaries)
+    const [fRes, siblingRows] = await Promise.all([
+      query('SELECT * FROM family_members WHERE beneficiary_id = $1 ORDER BY id ASC', [user.id]).catch(() => ({ rows: [] })),
+      fetchHouseholdSiblings(query, user.cmu_number).catch(() => [])
+    ]);
+    const {
+      familyMembers: resolvedFamily,
+      dependents: resolvedDependents,
+      minorDependents: resolvedMinors
+    } = buildHouseholdDependents(user, siblingRows, fRes.rows || []);
 
     const mappedUser = {
       id: user.id,
@@ -476,12 +490,9 @@ app.post('/api/auth/citizen/login', validate(citizenLoginSchema), async (req, re
       status: user.status,
       photoUrl: user.photo_url,
       mustChangePin: !hasChangedPin,
-      familyMembers: fRes.rows.map(f => ({
-        id: f.id,
-        name: f.name,
-        relation: f.relation,
-        age: f.age
-      }))
+      familyMembers: resolvedFamily,
+      dependents: resolvedDependents,
+      minorDependents: resolvedMinors
     };
 
     // Log successful login
@@ -2208,14 +2219,20 @@ const whereSqlBase = whereSql + ' AND b.merged_into IS NULL';
       )).rows.map((r) => r.id)
       : []);
 
-    // Récupère les family_members uniquement pour les bénéficiaires de la page courante
+    // Récupère les family_members ET les fiches sœurs mineures (sur toute la table
+    // beneficiaries, indépendamment de la pagination) pour les bénéficiaires de la page courante
     let familyMap = new Map();
+    let siblingsByBase = new Map();
     if (bRes.rows.length > 0) {
       const ids = bRes.rows.map((b) => b.id);
-      const fRes = await query(
-        `SELECT * FROM family_members WHERE beneficiary_id = ANY($1::int[]) ORDER BY id ASC`,
-        [ids]
-      );
+      const [fRes, sibMap] = await Promise.all([
+        query(
+          `SELECT * FROM family_members WHERE beneficiary_id = ANY($1::int[]) ORDER BY id ASC`,
+          [ids]
+        ).catch(() => ({ rows: [] })),
+        fetchHouseholdSiblingsBatch(query, bRes.rows).catch(() => new Map())
+      ]);
+      siblingsByBase = sibMap;
       for (const f of fRes.rows) {
         if (!familyMap.has(f.beneficiary_id)) familyMap.set(f.beneficiary_id, []);
         familyMap.get(f.beneficiary_id).push({
@@ -2253,6 +2270,12 @@ const whereSqlBase = whereSql + ' AND b.merged_into IS NULL';
     // tuteur) à partir du seul registre des bénéficiaires.
     const beneficiaries = bRes.rows.map((b) => {
       const code = String(b.cmu_number || '').trim();
+      const base = householdBase(code);
+      const householdDeps = buildHouseholdDependents(
+        b,
+        base ? (siblingsByBase.get(base) || []) : [],
+        familyMap.get(b.id) || []
+      );
       return {
         id: b.id,
         firstName: b.first_name,
@@ -2299,7 +2322,9 @@ const whereSqlBase = whereSql + ' AND b.merged_into IS NULL';
         // déjà imprimées). Sans eux, une carte émise avant la consolidation
         // ne retrouverait plus son porteur.
         mergedCodes: aliasMap.get(code) || [],
-        familyMembers: familyMap.get(b.id) || []
+        familyMembers: householdDeps.familyMembers,
+        dependents: householdDeps.dependents,
+        minorDependents: householdDeps.minorDependents
       };
     });
 
