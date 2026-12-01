@@ -1768,7 +1768,7 @@ FORMAT JSON STRICT :
         const bodyPayload = {
           model: candidateModel,
           temperature: 0.3,
-          max_tokens: 260,
+          max_tokens: 750,
           messages: [
             { role: 'system', content: unifiedSystemPrompt },
             ...((history || []).slice(-4).map(h => ({
@@ -1789,7 +1789,7 @@ FORMAT JSON STRICT :
             'Content-Type': 'application/json'
           },
           body: JSON.stringify(bodyPayload),
-          signal: AbortSignal.timeout(5000)
+          signal: AbortSignal.timeout(6000)
         });
         if (groqRes.ok) break;
         if (groqRes.status !== 429 && groqRes.status < 500) break;
@@ -1994,76 +1994,76 @@ app.post('/api/chatbot', validate(chatbotSchema), async (req, res) => {
 
     const localLang = detectTurnLanguage(userMessageToProcess, lang);
     if (localLang === 'wo') {
-      // WOLOF KNOWLEDGE ENGINE — intentions métier d'abord, salutation en
-      // dernier : « nanga def, ñaata la cotisation ? » doit répondre le tarif.
-      if (msg.includes('csu') || msg.includes('couverture santé')) {
-        reply = "CSU mooy Couverture Santé Universelle bu UNAMUSC ci Ndakaaru ! Dafa lay may Tiers-Payant ngir faju ci lu yomb : 4 500 FCFA ci at mi, 80% ba 100% ci hôpitaux yi (Fann, Principal, Le Dantec), 50% ci garab yi pharmacie, ak 100% gratuité maternité. Ndax bëgg nga ma leeral la yeneen ? 😊";
-      } else if (msg.includes('maternité') || msg.includes('jur') || msg.includes('bir') || msg.includes('enceinte') || msg.includes('cpn') || msg.includes('pév') || msg.includes('vaccin')) {
-        reply = "Programme Gratuité Maternité & BSF bi dafa gratuit 100% ci UNAMUSC ! Lépp lu jëm ci consultation prénatale (CPN 1 ba CPN 4+), kit d'accouchement, fer, acide folique ak vaccins tiit yépp mën nga ko am ci 0 FCFA. 👶 maternal 100%";
-      } else if (msg.includes('garantie') || msg.includes('hôpital') || msg.includes('chirurgie') || msg.includes('fann') || msg.includes('dantec') || msg.includes('opération') || msg.includes('devis')) {
-        reply = "Lettre de garantie hospitalière bi day fay 80% ba 100% ci say frais d'hospitalisation ak opération ci hôpitaux agréés (Fann, Le Dantec, Abass Ndao, Hôpital Principal). Demal ci tab 'Lettres de garantie' ngir am sa certificat homologué. 🏥";
-      } else if (msg.includes('pharmacie') || msg.includes('garab') || msg.includes('ordonnance') || msg.includes('bon de commande') || msg.includes('officine')) {
-        reply = "Bons de commande pharmacie (48h) yi dañuy fay 50% ba 80% ci prix garab yi ci ordonnance bi. Pharmacien agréé bi day scanner sa QR Code te nàntu 50% bi ngir nga fay reste bi rekk. 💊";
-      } else if (msg.includes('fay') || msg.includes('cotisation') || msg.includes('tarif') || msg.includes('prix') || msg.includes('ñata') || msg.includes('combien') || msg.includes('xaalis')) {
-        reply = "Tarif d'adhésion UNAMUSC : Formule Individuelle mooy 4 500 FCFA ci at mi (1 000 FCFA carte + 3 500 FCFA cotisation). Formule Familiale mooy 1 000 FCFA carte njiitu kër bi + 3 500 FCFA par membre. Mën nga fay ci Orange Money walla Wave ! 💰";
-      } else if (msg.includes('parrainage') || msg.includes('dimbali') || msg.includes('démuni') || msg.includes('solidaire')) {
-        reply = "Parrainage Solidaire CSU (4 500 FCFA / nit) day tax nga mënë fayal mutuelle nit bu néewal doole ci regiou Ndakaaru. Demal ci tab 'Parrainage CSU' ngir dimbali sa mbokk. 🤝";
-      } else if (msg.includes('élève') || msg.includes('eleve') || msg.includes('daara') || msg.includes('talibé') || msg.includes('ecole')) {
-        reply = "CSU Élèves & Daaras dafa am subvention : 1 000 FCFA rekk par élève/talibé ci at mi ngir ñu am couverture maladie complète. 📚";
-      } else if (msg.includes('suspendre') || msg.includes('bloqué') || msg.includes('débloquer') || msg.includes('régulariser') || msg.includes('10 500') || msg.includes('10500')) {
-        reply = "Boo amee carte bu suspendre, mën nga ko régulariser ci 10 500 FCFA ci Orange Money walla Wave ngir dëppatal say droits tiers-payant sur-le-champ ! ⚡";
-      } else if (msg.includes('télémédecine') || msg.includes('telemedecine') || msg.includes('vidéo') || msg.includes('docteur') || msg.includes('médecin') || msg.includes('visio')) {
-        reply = "Télémédecine WebRTC bi day la jokkoo ak docteur agréé ci vidéo HD. Dokter bi mën na la bindal ordonnance électronique te yónnee ko ci guichet pharmacie direct ! 💻";
-      } else if (msg.includes('bokk') || msg.includes('adhérer') || msg.includes('inscrire') || msg.includes('nouvelle adhésion')) {
-        reply = "Ngir bokk ci mutuelle bi, demal ci tab 'Services en ligne' -> 'Nouvelle adhésion'. Bindal sa tur, sa sant, dugal sa photo ak sa carte CNI, te fay ci Wave walla Orange Money ci 2 minutes ! 📝";
-      } else if (msg.includes('mutuelle') || msg.includes('fan') || msg.includes('ou') || msg.includes('adresse') || msg.includes('cartographie') || msg.includes('dakar')) {
-        reply = "UNAMUSC dafa am mutuelles ci 14 départements du Ndakaaru (Médina, Pikine, Guédiawaye, Keur Massar, Rufisque, Thiaroye...). Xoolal carte interactive bi ci tab 'Cartographie'. 📍";
-      } else if (msg.includes('salaam') || msg.includes('naka') || msg.includes('bonjour') || msg.includes('salamaalekum') || msg.includes('nanga def')) {
+      // WOLOF KNOWLEDGE ENGINE — regex tolérantes pluriels/accents
+      if (/(csu|couverture\s+sant)/i.test(msg)) {
+        reply = "CSU mooy Couverture Santé Universelle bu UNAMUSC ci Ndakaaru ! Dafa lay may Tiers-Payant ngir faju ci lu yomb : 4 500 FCFA ci at mi, 80% ba 100% ci hôpitaux yi (Fann, Principal, Le Dantec), 50% ci garab yi pharmacie, ak 100% gratuité maternité.";
+      } else if (/(maternit|jur|bir|ëmb|omba|enceinte|cpn|pev|vaccin|liir|b[ée]b[ée])/i.test(msg)) {
+        reply = "Programme Gratuité Maternité & BSF bi dafa gratuit 100% ci UNAMUSC ! Consultation prénatale (CPN), kit d'accouchement, fer, acide folique ak vaccins xale yépp 0 FCFA lañu.";
+      } else if (/(garantie|h[ôo]pit(al|aux)|opit(aal|al)|fajukaay|chirurgie|fann|dantec|principal|abass\s*ndao|dalal\s*jamm|op[ée]ration|devis|clinique|feebar)/i.test(msg)) {
+        reply = "Hôpitaux agréés UNAMUSC yi ñooy Hôpital Principal, CHU de Fann, Le Dantec, Abass Ndao ak Dalal Jamm. Lettre de garantie bi day fay 80% ba 100% ci say frais d'hospitalisation ak opération.";
+      } else if (/(pharmacie|farmasi|garab|m[ée]dicament|ordonnance|bon\s+de\s+commande|officine)/i.test(msg)) {
+        reply = "Bons de commande pharmacie (48h) yi dañuy fay 50% ci prix garab essentiels yi ci ordonnance bi. Pharmacien agréé bi day scanner sa QR Code ngir nga fay 50% bi rekk.";
+      } else if (/(ayant|enfant|mineur|xale|doom|njaboot|famille)/i.test(msg)) {
+        reply = "Sa xale yu amagul 18 at (ayants droit mineurs) dañuy rattaché direct ci sa carte CSU. Boo scanner sa QR code, seen tur ak seen droits gratuité pédiatrique dañuy feeñ ci saa si.";
+      } else if (/(fay|cotisation|tarif|prix|ñata|ñaata|combien|xaalis|4\s*500|4500)/i.test(msg)) {
+        reply = "Tarif d'adhésion UNAMUSC : Formule Individuelle mooy 4 500 FCFA ci at mi (1 000 FCFA carte + 3 500 FCFA cotisation). Formule Familiale mooy 1 000 FCFA carte njiitu kër bi + 3 500 FCFA par membre, ci Wave walla Orange Money.";
+      } else if (/(parrain|dimbali|d[ée]muni|solidaire)/i.test(msg)) {
+        reply = "Parrainage Solidaire CSU (4 500 FCFA / nit) day tax nga mënë fayal mutuelle nit bu néewal doole ci regiou Ndakaaru.";
+      } else if (/(él[èe]ve|eleve|daara|talib[ée]|ecole|[ée]cole)/i.test(msg)) {
+        reply = "CSU Élèves ak Daaras dafa am subvention : 1 000 FCFA rekk par élève walla talibé ci at mi ngir ñu am couverture maladie complète.";
+      } else if (/(suspend|bloqu|d[ée]bloqu|r[ée]gularis|10\s*500|10500)/i.test(msg)) {
+        reply = "Boo amee carte bu suspendu, mën nga ko régulariser ci 10 500 FCFA ci Orange Money walla Wave ngir dëppatal say droits tiers-payant sur-le-champ.";
+      } else if (/(t[ée]l[ée]m[ée]decine|vid[ée]o|docteur|doktoor|m[ée]decin|visio)/i.test(msg)) {
+        reply = "Télémédecine WebRTC bi day la jokkoo ak docteur agréé ci vidéo HD. Doktoor bi mën na la bindal ordonnance électronique direct.";
+      } else if (/(bokk|adh[ée]r|inscri|nouvelle\s+adh)/i.test(msg)) {
+        reply = "Ngir bokk ci mutuelle bi, demal ci 'Services en ligne' puis 'Nouvelle adhésion'. Bindal sa tur, dugal sa photo ak sa CNI, te fay ci Wave walla Orange Money ci 2 minutes.";
+      } else if (/(mutuelle|fan|adresse|cartographie|dakar|d[ée]partement)/i.test(msg)) {
+        reply = "UNAMUSC dafa am mutuelles ci 14 départements du Ndakaaru (Médina, Pikine, Guédiawaye, Keur Massar, Rufisque, Thiaroye...). Xoolal carte interactive bi ci tab 'Cartographie'.";
+      } else if (/(salaam|naka|bonjour|salamaalekum|nanga\s*def)/i.test(msg)) {
         reply = pickVariant([
-          "Salamaalekum ! Nanga def ! Man la Zahara, assistante virtuelle bu SenMutuelles (UNAMUSC). Naka la la mënee dimbali tey ci wallu wér-gi-yaram ak mutuelle ? 😊",
-          "Asalaa maalekum ! Dalal ak jàmm ! Zahara laa, ci sa service. Lan laay mënë defal tey : mutuelle, garab, walla fajukaay ? 😊",
-          "Jàmm rekk ! Bésub jàmm bu neex ! Man Zahara, dimbalante bu UNAMUSC. Naka nga defee ? Lan nga bëggàm ci sa santé tey ? 😊"
+          "Salamaalekum ! Nanga def ! Man la Zahara, assistante officielle bu SenMutuelles. Naka la la mënee dimbali tey ci sa wér-gi-yaram ?",
+          "Asalaa maalekum ! Dalal ak jàmm ! Zahara laa, ci sa service. Lan laay mënë defal tey : mutuelle, garab, walla fajukaay ?",
+          "Jàmm rekk ! Man Zahara, dimbalante bu UNAMUSC. Lan nga bëgg xam ci sa mutuelle tey ?"
         ]);
       } else {
         reply = pickVariant([
-          "Jërëjëf ci sa laaj ! Man la Zahara, assistante virtuelle bu SenMutuelles. Mën nga ma laaj ci wallu adhésion, tarifs (4 500 FCFA), gratuité maternité 100%, lettres de garantie hospitalières (80-100%) walla télémédecine. Ndax am nga yeneen laaj ? 😊",
-          "Sama kanam laa! Bu nga bëgg xam lépp ci mutuelles UNAMUSC — tarifs yi, garab yi, walla fajukaay yi — laajal ma, ma tontu la ci lu yomb. 😊",
-          "Jàmmanga ! Sa laaj bi ngi féete ci yoon bu wóor. Mën nga laaj ci adhésion (4 500 FCFA), maternité gratuité 100%, pharmacie 50% walla télémédecine vidéo. 😊"
+          "Jërëjëf ci sa laaj ! Man la Zahara bu SenMutuelles. Mën nga ma laaj ci tarifs (4 500 FCFA), hôpitaux agréés (80%), pharmacie (50%), maternité gratuite (100%) walla télémédecine.",
+          "Sama kanam laa ! Bu nga bëgg xam lépp ci mutuelles UNAMUSC — tarifs yi, garab yi, walla fajukaay yi — laajal ma, ma tontu la ci lu yomb."
         ]);
       }
     } else {
-      // FRENCH KNOWLEDGE ENGINE — intentions métier d'abord, salutation en dernier
-      if (msg.includes('maternité') || msg.includes('enceinte') || msg.includes('accouchement') || msg.includes('cpn') || msg.includes('pev') || msg.includes('vaccin') || msg.includes('bébé')) {
-        reply = "Le Programme Gratuité Maternité & BSF offre une prise en charge à 100% CSU ! Cela comprend l'ensemble des consultations prénatales (CPN 1 à CPN 4+), l'accouchement, le kit d'accouchement, les suppléments en fer/acide folique et le calendrier vaccinal PEV du nourrisson. 👶";
-      } else if (msg.includes('garantie') || msg.includes('hôpital') || msg.includes('chirurgie') || msg.includes('opération') || msg.includes('fann') || msg.includes('dantec') || msg.includes('devis')) {
-        reply = "Les Lettres de Garantie Hospitalières UNAMUSC prennent en charge de 80% à 100% du montant des devis pour hospitalisations et chirurgies dans les établissements conventionnés (Fann, Le Dantec, Abass Ndao, Hôpital Principal...). Demandez votre certificat certifié PDF via l'onglet dédié. 🏥";
-      } else if (msg.includes('pharmacie') || msg.includes('médicament') || msg.includes('ordonnance') || msg.includes('bon de commande') || msg.includes('50%')) {
-        reply = "Les Bons de Commande Pharmacie (valables 48h) garantissent un Tiers-Payant de 50% à 80% sur vos ordonnances. Le pharmacien agréé scanne votre QR Code Pass CSU et applique immédiatement la réduction UNAMUSC. 💊";
-      } else if (msg.includes('tarif') || msg.includes('prix') || msg.includes('combien') || msg.includes('cotisation') || msg.includes('frais') || msg.includes('coût')) {
-        reply = "Les tarifs officiels UNAMUSC sont : Formule Individuelle à 4 500 FCFA/an (1 000 FCFA la carte + 3 500 FCFA de cotisation). Formule Familiale à 1 000 FCFA pour le chef de famille + 3 500 FCFA par membre inscrit. Paiement sécurisé via Orange Money ou Wave ! 💰";
-      } else if (msg.includes('parrainage') || msg.includes('démuni') || msg.includes('solidaire') || msg.includes('offrir')) {
-        reply = "Le Parrainage Solidaire CSU (4 500 FCFA / bénéficiaire) vous permet d'offrir une couverture santé universelle annuelle complète aux familles vulnérables de la région de Dakar. 🤝";
-      } else if (msg.includes('élève') || msg.includes('eleve') || msg.includes('daara') || msg.includes('école') || msg.includes('talibé')) {
-        reply = "Le programme CSU Élèves & Daaras propose un tarif préférentiel subventionné de 1 000 FCFA par élève / talibé par an pour une prise en charge médicale complète. 📚";
-      } else if (msg.includes('suspendu') || msg.includes('bloqué') || msg.includes('débloquer') || msg.includes('régulariser') || msg.includes('10 500') || msg.includes('10500')) {
-        reply = "En cas de suspension de carte, la régularisation forfaitaire de 10 500 FCFA par Orange Money ou Wave réactive instantanément l'intégralité de vos droits Tiers-Payant en pharmacie et hôpital. ⚡";
-      } else if (msg.includes('télémédecine') || msg.includes('telemedecine') || msg.includes('vidéo') || msg.includes('médecin') || msg.includes('docteur') || msg.includes('visio')) {
-        reply = "La Télémédecine WebRTC vous met en relation directe en visioconférence HD avec nos médecins agréés. Le médecin peut rédiger et vous envoyer votre ordonnance numérisée immédiatement après la consultation. 💻";
-      } else if (msg.includes('adhérer') || msg.includes('inscrire') || msg.includes('comment faire') || msg.includes('adhésion') || msg.includes('étapes')) {
-        reply = "Pour adhérer, rendez-vous sur 'Services en ligne' -> 'Nouvelle adhésion'. Le formulaire s'exécute en quelques clics : choix de la mutuelle, saisie des informations, photo d'identité et paiement mobile sécurisé. 📝";
-      } else if (msg.includes('mutuelle') || msg.includes('adresse') || msg.includes('où') || msg.includes('localisation') || msg.includes('département') || msg.includes('dakar')) {
-        reply = "L'UNAMUSC couvre les 14 départements et communes de la région de Dakar (Dakar Plateau, Médina, Pikine, Guédiawaye, Keur Massar, Rufisque...). Retrouvez leur adresse sur l'onglet 'Cartographie'. 📍";
-      } else if (msg.includes('bonjour') || msg.includes('salut') || msg.includes('qui es-tu') || msg.includes('présente')) {
+      // FRENCH KNOWLEDGE ENGINE — regex tolérantes pluriels/accents
+      if (/(maternit|enceinte|accouchement|cpn|pev|vaccin|b[ée]b[ée]|grossesse)/i.test(msg)) {
+        reply = "Le Programme Gratuité Maternité & BSF offre une prise en charge à 100% CSU : consultations prénatales (CPN 1 à 4), accouchement, kit d'accouchement, fer/acide folique et vaccins PEV du nourrisson gratuits.";
+      } else if (/(garantie|h[ôo]pit(al|aux)|chirurgie|op[ée]ration|fann|dantec|principal|abass\s*ndao|dalal\s*jamm|devis|clinique|structure|agr[ée]+)/i.test(msg)) {
+        reply = "Les hôpitaux agréés UNAMUSC incluent l'Hôpital Principal de Dakar, le CHU de Fann, l'Hôpital Aristide Le Dantec, le CHU Abass Ndao et l'Hôpital Dalal Jamm, pris en charge à 80% sur Lettre de Garantie.";
+      } else if (/(pharmacie|m[ée]dicament|ordonnance|bon\s+de\s+commande|50%|officine)/i.test(msg)) {
+        reply = "Les Bons de Commande Pharmacie (valables 48h) couvrent 50% de vos médicaments essentiels génériques sur ordonnance. Le pharmacien scanne votre QR Code CSU et applique immédiatement la réduction.";
+      } else if (/(ayant|enfant|mineur|famille|fils|fille)/i.test(msg)) {
+        reply = "Vos enfants mineurs de moins de 18 ans sont rattachés directement à votre carte CSU et apparaissent automatiquement au scan de votre QR Code avec prise en charge pédiatrique.";
+      } else if (/(tarif|prix|combien|cotisation|frais|co[ûu]t|4\s*500|4500)/i.test(msg)) {
+        reply = "Les tarifs officiels UNAMUSC sont de 4 500 FCFA par an en formule individuelle (1 000 FCFA la carte plus 3 500 FCFA de cotisation) et 3 500 FCFA par membre supplémentaire en formule familiale, payables par Wave ou Orange Money.";
+      } else if (/(parrain|d[ée]muni|solidaire|offrir)/i.test(msg)) {
+        reply = "Le Parrainage Solidaire CSU (4 500 FCFA par bénéficiaire) vous permet d'offrir une couverture santé annuelle complète à une personne ou famille vulnérable.";
+      } else if (/(él[èe]ve|eleve|daara|[ée]cole|talib[ée]|scolaire)/i.test(msg)) {
+        reply = "Le programme CSU Élèves et Daaras propose un tarif subventionné de 1 000 FCFA par élève ou talibé par an pour une couverture médicale complète.";
+      } else if (/(suspend|bloqu|d[ée]bloqu|r[ée]gularis|10\s*500|10500)/i.test(msg)) {
+        reply = "En cas de carte suspendue, une régularisation de 10 500 FCFA via Wave ou Orange Money réactive immédiatement vos droits Tiers-Payant en pharmacie et à l'hôpital.";
+      } else if (/(t[ée]l[ée]m[ée]decine|vid[ée]o|m[ée]decin|docteur|visio|t[ée]l[ée]consult)/i.test(msg)) {
+        reply = "La Télémédecine WebRTC vous met en relation directe en vidéo HD avec nos médecins agréés, qui peuvent vous délivrer une ordonnance électronique immédiate.";
+      } else if (/(adh[ée]r|inscri|comment\s+faire|adh[ée]sion|[ée]tapes|rejoindre)/i.test(msg)) {
+        reply = "Pour adhérer, rendez-vous dans Services en ligne puis Nouvelle adhésion : choisissez votre mutuelle, saisissez vos informations avec photo d'identité et réglez via Wave ou Orange Money.";
+      } else if (/(mutuelle|adresse|o[ùu]|localisation|d[ée]partement|dakar|cartographie)/i.test(msg)) {
+        reply = "L'UNAMUSC couvre toutes les communes et départements de Dakar (Plateau, Médina, Pikine, Guédiawaye, Keur Massar, Rufisque...). Consultez l'onglet Cartographie pour trouver la mutuelle la plus proche.";
+      } else if (/(bonjour|salut|bonsoir|qui\s+es[- ]tu|pr[ée]sente)/i.test(msg)) {
         reply = pickVariant([
-          "Bonjour ! Je suis Zahara, l'assistante virtuelle officielle de SenMutuelles (UNAMUSC Sénégal). Comment puis-je vous aider aujourd'hui concernant vos droits CSU et prestations de santé ? 😊",
-          "Bonjour et bienvenue ! Zahara à votre écoute pour tout ce qui touche à votre couverture santé UNAMUSC : adhésion, remboursements, téléconsultation... Que souhaitez-vous savoir ? 😊",
-          "Salut ! Ravi de vous entendre. Je peux vous guider sur les tarifs, la maternité gratuite, les lettres de garantie ou la télémédecine — dites-moi tout ! 😊"
+          "Bonjour ! Je suis Zahara, l'assistante virtuelle officielle de SenMutuelles. Comment puis-je vous aider aujourd'hui ?",
+          "Bonjour et bienvenue ! Zahara à votre écoute pour votre couverture santé UNAMUSC : tarifs, hôpitaux, pharmacie ou téléconsultation. Que souhaitez-vous savoir ?"
         ]);
       } else {
         reply = pickVariant([
-          "Merci pour votre question ! Je suis Zahara, votre assistante SenMutuelles. Je peux vous renseigner précisément sur les tarifs (4 500 FCFA), la gratuité Maternité (100%), les Lettres de Garantie Hospitalières (80-100%), les bons pharmacie (50%), ou la Télémédecine WebRTC. Avez-vous d'autres questions ? 😊",
-          "Très bonne question ! Pour vous répondre au mieux, je peux détailler : l'adhésion (à partir de 4 500 FCFA/an), la maternité 100% gratuite, l'hospitalisation (80-100% couverts) ou la vidéo-consultation. Quel sujet vous intéresse ? 😊",
-          "Je suis là pour vous accompagner ! Dites-moi si votre question porte sur l'adhésion, vos remboursements en pharmacie (50%), ou une prise en charge hospitalière (80-100%), et je vous guide pas à pas. 😊"
+          "Je suis Zahara, votre conseillère SenMutuelles. Je peux vous renseigner sur les tarifs (4 500 FCFA/an), les hôpitaux agréés (80%), la pharmacie (50%), la maternité gratuite (100%) ou la télémédecine. Quel sujet vous intéresse ?",
+          "Je suis là pour vous accompagner ! Dites-moi si votre question porte sur l'adhésion, les hôpitaux agréés, vos médicaments en pharmacie (50%) ou la maternité."
         ]);
       }
     }

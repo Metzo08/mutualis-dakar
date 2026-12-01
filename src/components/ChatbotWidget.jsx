@@ -306,6 +306,9 @@ export default function ChatbotWidget({ lang, setView }) {
       ? window.API_BASE_URL
       : '';
 
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const reqTimer = controller ? setTimeout(() => controller.abort(), 14000) : null;
+
     fetch(`${apiUrl}/api/chatbot`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -315,9 +318,13 @@ export default function ChatbotWidget({ lang, setView }) {
         history: historyForAPI,
         isVoiceInput: isVoiceInput
       }),
-      signal: AbortSignal.timeout(12000)
+      ...(controller ? { signal: controller.signal } : {})
     })
-    .then(res => res.json())
+    .then(res => {
+      if (reqTimer) clearTimeout(reqTimer);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return res.json();
+    })
     .then(data => {
       setIsTyping(false);
       if (data.response) {
@@ -466,6 +473,8 @@ export default function ChatbotWidget({ lang, setView }) {
       ? window.API_BASE_URL
       : '';
 
+      const vController = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const vTimer = vController ? setTimeout(() => vController.abort(), 16000) : null;
       const res = await fetch(`${apiUrl}/api/chatbot/voice`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -475,8 +484,10 @@ export default function ChatbotWidget({ lang, setView }) {
           lang: chatLang,
           history: historyForAPI
         }),
-        signal: AbortSignal.timeout(15000)
+        ...(vController ? { signal: vController.signal } : {})
       });
+      if (vTimer) clearTimeout(vTimer);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       setIsTyping(false);
       if (data.silentRetry) { setLastUserSpeech(''); return; }

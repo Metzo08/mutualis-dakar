@@ -229,11 +229,11 @@ async function synthesizeSpeech({ text, langKey = 'fr', cacheDir }) {
     }
   }
 
-  // 2. Microsoft Edge Neural TTS (`edge-tts` v7.3+ — voix quasi-humaine Vivienne/Denise)
+  // 2. Microsoft Edge Neural TTS (`edge-tts` v7.3+ — voix quasi-humaine Denise en priorité)
   const voicesByLang = {
-    fr: ['fr-FR-VivienneMultilingualNeural', 'fr-FR-DeniseNeural'],
-    wo: ['fr-FR-VivienneMultilingualNeural', 'fr-FR-DeniseNeural'],
-    en: ['en-US-AvaMultilingualNeural', 'en-US-JennyNeural']
+    fr: ['fr-FR-DeniseNeural', 'fr-FR-EloiseNeural'],
+    wo: ['fr-FR-DeniseNeural', 'fr-FR-EloiseNeural'],
+    en: ['en-US-JennyNeural', 'en-US-AriaNeural']
   };
   const rateByLang = { fr: '+4%', wo: '-1%', en: '+3%' };
   const voices = voicesByLang[langKey] || voicesByLang.fr;
