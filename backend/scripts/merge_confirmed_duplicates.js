@@ -78,13 +78,13 @@ async function mergeOne(client, pair) {
   const dropPhoto = drop.photo_url ? String(drop.photo_url) : '';
   const bestPhoto = dropPhoto.length > keepPhoto.length ? dropPhoto : (keepPhoto || null);
   const bestNin = keep.nin || drop.nin || null;
-  const bestPhone = keep.phone || drop.phone || null;
+  const bestPhone = keep.phone || drop.phone || '';
 
   await client.query(
     `UPDATE beneficiaries
      SET photo_url = $1,
          nin = COALESCE(NULLIF(nin, ''), $2),
-         phone = COALESCE(NULLIF(phone, ''), $3)
+         phone = COALESCE(NULLIF(phone, ''), $3, '')
      WHERE id = $4`,
     [bestPhoto, bestNin, bestPhone, keep.id]
   );
