@@ -9,7 +9,8 @@ const { authenticateToken, requireRole, normalizeRole, JWT_SECRET } = require('.
 const {
   householdBase,
   buildHouseholdDependents,
-  fetchHouseholdSiblings
+  fetchHouseholdSiblings,
+  fetchHouseholdSiblingsBatch
 } = require('./householdHelper');
 const {
   claimCreateSchema,
@@ -522,6 +523,7 @@ router.post('/api/cmu-card/:cmuNumber/unlock', async (req, res) => {
     }
 
     // 3. Vérification d'un code temporaire émis par l'agent MSD / Super Admin
+    let unlockedViaResetCode = false;
     if (!valid && b.cmu_number) {
       try {
         const rRes = await query(
@@ -534,6 +536,7 @@ router.post('/api/cmu-card/:cmuNumber/unlock', async (req, res) => {
           const match = await bcrypt.compare(accessCode, row.code_hash).catch(() => false);
           if (match) {
             valid = true;
+            unlockedViaResetCode = true;
             await query('UPDATE card_reset_codes SET used_at = NOW() WHERE id = $1', [row.id]).catch(() => {});
             break;
           }
@@ -573,13 +576,84 @@ router.post('/api/cmu-card/:cmuNumber/unlock', async (req, res) => {
     return res.json({
       ok: true,
       unlocked: true,
-      mustChangePin: !hasChangedPin,
+      mustChangePin: !hasChangedPin || unlockedViaResetCode,
       token,
       cmuNumber: b.cmu_number || b.cmuNumber || cleanCode
     });
   } catch (err) {
     console.error('[cmu-card/unlock] Erreur :', err.message);
     return res.status(500).json({ ok: false, error: 'Impossible de vérifier le code pour le moment.' });
+  }
+});
+
+// Génération d'un code temporaire 1er accès (valable 24h) par un Agent MSD ou Super Admin
+// Indispensable pour les assurés sans numéro de téléphone ou ayant oublié leur mot de passe
+router.post('/api/cmu-card/:cmuNumber/reset-code', authenticateToken, requireRole('agent', 'admin', 'super_admin'), async (req, res) => {
+  try {
+    const crypto = require('crypto');
+    const bcrypt = require('bcrypt');
+    const rawParam = decodeURIComponent(String(req.params.cmuNumber || '')).trim();
+    const cleanCode = rawParam.split('?')[0].trim().toUpperCase();
+    if (!cleanCode) {
+      return res.status(400).json({ ok: false, error: 'Code CSU requis.' });
+    }
+
+    const bRes = await query(
+      `SELECT id, cmu_number, first_name, last_name
+       FROM beneficiaries
+       WHERE UPPER(TRIM(cmu_number)) = $1
+       LIMIT 1`,
+      [cleanCode]
+    );
+    if (bRes.rows.length === 0) {
+      return res.status(404).json({ ok: false, error: 'Assuré introuvable.' });
+    }
+    const b = bRes.rows[0];
+    const canonicalCode = String(b.cmu_number).trim().toUpperCase();
+
+    await query(`
+      CREATE TABLE IF NOT EXISTS card_reset_codes (
+        id SERIAL PRIMARY KEY,
+        cmu_number VARCHAR(64) NOT NULL,
+        code_hash TEXT NOT NULL,
+        created_by VARCHAR(128),
+        expires_at TIMESTAMP NOT NULL,
+        used_at TIMESTAMP DEFAULT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+
+    const plainCode = String(crypto.randomInt(100000, 999999));
+    const codeHash = await bcrypt.hash(plainCode, 10);
+    const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    const actor = (req.user && (req.user.username || req.user.fullName || req.user.role)) || 'agent';
+
+    await query(
+      `INSERT INTO card_reset_codes (cmu_number, code_hash, created_by, expires_at)
+       VALUES ($1, $2, $3, $4)`,
+      [canonicalCode, codeHash, actor, expiresAt.toISOString()]
+    );
+
+    await query(
+      `INSERT INTO audit_logs (action, actor, details) VALUES ($1, $2, $3)`,
+      [
+        'CODE_TEMPORAIRE_GENERE',
+        actor,
+        `Code temporaire 1er accès (24h) généré pour ${b.first_name} ${b.last_name} (${canonicalCode}).`
+      ]
+    ).catch(() => {});
+
+    return res.json({
+      ok: true,
+      cmuNumber: canonicalCode,
+      beneficiaryName: `${b.first_name || ''} ${b.last_name || ''}`.trim(),
+      code: plainCode,
+      expiresAt: expiresAt.toISOString(),
+      validHours: 24
+    });
+  } catch (err) {
+    console.error('[cmu-card/reset-code] Erreur :', err.message);
+    return res.status(500).json({ ok: false, error: 'Impossible de générer le code temporaire.' });
   }
 });
 
@@ -907,8 +981,21 @@ router.get('/api/dashboard/stats', authenticateToken, requireRole('agent', 'admi
       let amount = 0;
       if (detectedType === 'menages') {
         const chefIds = sponsoredList.map(chef => chef.id);
-        const fRes = await query("SELECT COUNT(*) FROM family_members WHERE beneficiary_id = ANY($1::int[])", [chefIds]);
-        const familyCount = parseInt(fRes.rows[0].count || '0', 10);
+        const [fRes, sibMap] = await Promise.all([
+          query("SELECT beneficiary_id, id, name, relation, age FROM family_members WHERE beneficiary_id = ANY($1::int[])", [chefIds]).catch(() => ({ rows: [] })),
+          fetchHouseholdSiblingsBatch(query, sponsoredList).catch(() => new Map())
+        ]);
+        const famById = new Map();
+        for (const r of (fRes.rows || [])) {
+          if (!famById.has(r.beneficiary_id)) famById.set(r.beneficiary_id, []);
+          famById.get(r.beneficiary_id).push(r);
+        }
+        let familyCount = 0;
+        for (const chef of sponsoredList) {
+          const base = householdBase(chef.cmu_number);
+          const { dependents } = buildHouseholdDependents(chef, base ? (sibMap.get(base) || []) : [], famById.get(chef.id) || []);
+          familyCount += dependents.length;
+        }
         amount = sponsoredList.length * 1000 + (familyCount + sponsoredList.length) * 3500;
       } else if (detectedType === 'eleves' || detectedType === 'collectif') {
         amount = sponsoredList.length * 1000;
@@ -1061,8 +1148,21 @@ router.get('/api/parrainages/sponsors', authenticateToken, requireRole('agent', 
       if (count > 0) {
         if (detectedType === 'menages') {
           const chefIds = filleuls.map(chef => chef.id);
-          const fRes = await query("SELECT COUNT(*) FROM family_members WHERE beneficiary_id = ANY($1::int[])", [chefIds]);
-          const familyCount = parseInt(fRes.rows[0].count || '0', 10);
+          const [fRes, sibMap] = await Promise.all([
+            query("SELECT beneficiary_id, id, name, relation, age FROM family_members WHERE beneficiary_id = ANY($1::int[])", [chefIds]).catch(() => ({ rows: [] })),
+            fetchHouseholdSiblingsBatch(query, filleuls).catch(() => new Map())
+          ]);
+          const famById = new Map();
+          for (const r of (fRes.rows || [])) {
+            if (!famById.has(r.beneficiary_id)) famById.set(r.beneficiary_id, []);
+            famById.get(r.beneficiary_id).push(r);
+          }
+          let familyCount = 0;
+          for (const chef of filleuls) {
+            const base = householdBase(chef.cmu_number);
+            const { dependents } = buildHouseholdDependents(chef, base ? (sibMap.get(base) || []) : [], famById.get(chef.id) || []);
+            familyCount += dependents.length;
+          }
           amount = count * 1000 + (familyCount + count) * 3500;
         } else if (detectedType === 'eleves' || detectedType === 'collectif') {
           amount = count * 1000;
@@ -1097,11 +1197,20 @@ router.get('/api/parrainages/sponsors/:phone/filleuls', authenticateToken, requi
     );
 
     const filleuls = [];
+    const sibMap = await fetchHouseholdSiblingsBatch(query, filleulsRes.rows).catch(() => new Map());
     for (const f of filleulsRes.rows) {
-      const famRes = await query("SELECT * FROM family_members WHERE beneficiary_id = $1", [f.id]);
+      const famRes = await query("SELECT * FROM family_members WHERE beneficiary_id = $1", [f.id]).catch(() => ({ rows: [] }));
+      const base = householdBase(f.cmu_number);
+      const { familyMembers, dependents, minorDependents } = buildHouseholdDependents(
+        f,
+        base ? (sibMap.get(base) || []) : [],
+        famRes.rows || []
+      );
       filleuls.push({
         ...f,
-        familyMembers: famRes.rows
+        familyMembers,
+        dependents,
+        minorDependents
       });
     }
 

@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import QRCode from 'qrcode';
 import { generateOfficialPdf } from '../utils/pdfGenerator';
 import { collectAttachedMinorIds, resolveMinorDependents } from '../utils/householdMinors';
+import { apiFetch } from '../utils/api';
 import DeleteModal from '../components/DeleteModal';
 import ProIcon from '../components/ProIcon';
 
@@ -13,6 +14,7 @@ export default function Beneficiaries({ lang, agentUser }) {
   const [selectedStatus, setSelectedStatus] = useState('all'); // all, active, suspended, pending
   const [selectedBeneficiary, setSelectedBeneficiary] = useState(null);
   const [qrCodeUrl, setQrCodeUrl] = useState('');
+  const [tempCodeState, setTempCodeState] = useState({ loading: false, code: '', expiresAt: '', error: '', copied: false });
   const [loading, setLoading] = useState(true);
   // Seul le setter est consommé : le registre affiche un message d'hydratation
   // en ligne (L~300) plutôt que de rendre l'erreur dans l'arbre React.
@@ -38,6 +40,7 @@ export default function Beneficiaries({ lang, agentUser }) {
   }, []);
 
   useEffect(() => {
+    setTempCodeState({ loading: false, code: '', expiresAt: '', error: '', copied: false });
     if (selectedBeneficiary) {
       QRCode.toDataURL(selectedBeneficiary.cmuNumber || selectedBeneficiary.phone || 'MUTUALIS', {
         margin: 2,
@@ -54,6 +57,26 @@ export default function Beneficiaries({ lang, agentUser }) {
       setQrCodeUrl('');
     }
   }, [selectedBeneficiary]);
+
+  const handleGenerateTempCode = async (beneficiary) => {
+    if (!beneficiary || !beneficiary.cmuNumber) return;
+    setTempCodeState({ loading: true, code: '', expiresAt: '', error: '', copied: false });
+    try {
+      const res = await apiFetch(`/api/cmu-card/${encodeURIComponent(beneficiary.cmuNumber)}/reset-code`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({})
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) {
+        setTempCodeState({ loading: false, code: '', expiresAt: '', error: data.error || 'Impossible de générer le code.', copied: false });
+        return;
+      }
+      setTempCodeState({ loading: false, code: data.code, expiresAt: data.expiresAt, error: '', copied: false });
+    } catch (err) {
+      setTempCodeState({ loading: false, code: '', expiresAt: '', error: err.message || 'Erreur réseau.', copied: false });
+    }
+  };
 
   // flat-map all beneficiaries and their family members into a single flat list
   //
@@ -891,6 +914,97 @@ export default function Beneficiaries({ lang, agentUser }) {
                   </span>
                 </div>
               </div>
+
+              {/* Code temporaire 1er accès (24h) — Agent MSD / Super Admin */}
+              {agentUser && selectedBeneficiary.cmuNumber && !selectedBeneficiary.isFamilyMember && (
+                <div style={{
+                  borderTop: '1px solid var(--border-color)',
+                  paddingTop: '0.9rem',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '0.6rem'
+                }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem' }}>
+                    <div>
+                      <strong style={{ fontSize: '0.82rem', color: 'var(--text-main)', display: 'block' }}>
+                        <ProIcon name="key" /> Accès mobile assuré — Code temporaire (24h)
+                      </strong>
+                      <span style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>
+                        Pour les assurés sans téléphone ou ayant oublié leur mot de passe (changement exigé à la connexion).
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={tempCodeState.loading}
+                      onClick={() => handleGenerateTempCode(selectedBeneficiary)}
+                      style={{
+                        background: 'linear-gradient(135deg, #059669 0%, #047857 100%)',
+                        color: '#ffffff',
+                        border: 'none',
+                        borderRadius: '10px',
+                        padding: '0.5rem 0.9rem',
+                        fontSize: '0.8rem',
+                        fontWeight: '700',
+                        cursor: tempCodeState.loading ? 'wait' : 'pointer',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '6px'
+                      }}
+                    >
+                      <ProIcon name="lock" size={14} color="#ffffff" />
+                      {tempCodeState.loading ? 'Génération…' : 'Générer un code temporaire'}
+                    </button>
+                  </div>
+
+                  {tempCodeState.error && (
+                    <div style={{ fontSize: '0.8rem', color: '#dc2626', fontWeight: '600' }}>
+                      ⚠️ {tempCodeState.error}
+                    </div>
+                  )}
+
+                  {tempCodeState.code && (
+                    <div style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      flexWrap: 'wrap',
+                      gap: '0.6rem',
+                      padding: '0.75rem 1rem',
+                      borderRadius: '12px',
+                      background: 'rgba(5, 150, 105, 0.12)',
+                      border: '1.5px solid #059669'
+                    }}>
+                      <div>
+                        <span style={{ fontSize: '0.72rem', color: '#047857', fontWeight: '700', display: 'block' }}>
+                          Code temporaire à remettre à l&apos;assuré (valable 24h, usage unique) :
+                        </span>
+                        <strong style={{ fontSize: '1.35rem', letterSpacing: '0.2em', fontFamily: 'monospace', color: '#065f46' }}>
+                          {tempCodeState.code}
+                        </strong>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (navigator.clipboard) navigator.clipboard.writeText(tempCodeState.code);
+                          setTempCodeState((s) => ({ ...s, copied: true }));
+                        }}
+                        style={{
+                          background: '#0f172a',
+                          color: '#ffffff',
+                          border: 'none',
+                          borderRadius: '8px',
+                          padding: '0.45rem 0.85rem',
+                          fontSize: '0.78rem',
+                          fontWeight: '700',
+                          cursor: 'pointer'
+                        }}
+                      >
+                        {tempCodeState.copied ? '✓ Copié' : 'Copier le code'}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
 
                {/* Ayants droit section (if not a sponsor and not family member itself) */}
               {selectedBeneficiary.packageType !== 'parrainage' && !selectedBeneficiary.isFamilyMember && (

@@ -2478,15 +2478,21 @@ app.put('/api/beneficiaries/:id/status', authenticateToken, requireRole('agent',
     if (status === 'active' && b.status !== 'active') {
       let amount = 4500;
       if (b.package_type === 'familial') {
-        const fRes = await query("SELECT COUNT(*) FROM family_members WHERE beneficiary_id = $1", [b.id]);
-        const count = parseInt(fRes.rows[0].count || '0', 10);
-        amount = 1000 + (count + 1) * 3500;
+        const [fRes, sibRows] = await Promise.all([
+          query("SELECT id, name, relation, age FROM family_members WHERE beneficiary_id = $1", [b.id]).catch(() => ({ rows: [] })),
+          fetchHouseholdSiblings(query, b.cmu_number).catch(() => [])
+        ]);
+        const { dependents } = buildHouseholdDependents(b, sibRows, fRes.rows || []);
+        amount = 1000 + (dependents.length + 1) * 3500;
       } else if (b.package_type === 'csu_eleves' || b.package_type === 'csu_daara') {
         amount = 1000;
       } else if (b.package_type === 'adhesion_masse') {
-        const fRes = await query("SELECT COUNT(*) FROM family_members WHERE beneficiary_id = $1", [b.id]);
-        const count = parseInt(fRes.rows[0].count || '0', 10);
-        amount = count * 4500;
+        const [fRes, sibRows] = await Promise.all([
+          query("SELECT id, name, relation, age FROM family_members WHERE beneficiary_id = $1", [b.id]).catch(() => ({ rows: [] })),
+          fetchHouseholdSiblings(query, b.cmu_number).catch(() => [])
+        ]);
+        const { dependents } = buildHouseholdDependents(b, sibRows, fRes.rows || []);
+        amount = Math.max(1, dependents.length) * 4500;
       } else if (b.package_type === 'parrainage') {
         const sponsoredRes = await query("SELECT id, cmu_number FROM beneficiaries WHERE sponsor_phone = $1 AND package_type != 'parrainage'", [b.phone]);
         const sponsoredList = sponsoredRes.rows;
@@ -2499,8 +2505,21 @@ app.put('/api/beneficiaries/:id/status', authenticateToken, requireRole('agent',
 
           if (detectedType === 'menages') {
             const chefIds = sponsoredList.map(chef => chef.id);
-            const fRes = await query("SELECT COUNT(*) FROM family_members WHERE beneficiary_id = ANY($1::int[])", [chefIds]);
-            const familyCount = parseInt(fRes.rows[0].count || '0', 10);
+            const [fRes, sibMap] = await Promise.all([
+              query("SELECT beneficiary_id, id, name, relation, age FROM family_members WHERE beneficiary_id = ANY($1::int[])", [chefIds]).catch(() => ({ rows: [] })),
+              fetchHouseholdSiblingsBatch(query, sponsoredList).catch(() => new Map())
+            ]);
+            const famById = new Map();
+            for (const r of (fRes.rows || [])) {
+              if (!famById.has(r.beneficiary_id)) famById.set(r.beneficiary_id, []);
+              famById.get(r.beneficiary_id).push(r);
+            }
+            let familyCount = 0;
+            for (const chef of sponsoredList) {
+              const base = householdBase(chef.cmu_number);
+              const { dependents } = buildHouseholdDependents(chef, base ? (sibMap.get(base) || []) : [], famById.get(chef.id) || []);
+              familyCount += dependents.length;
+            }
             amount = sponsoredList.length * 1000 + (familyCount + sponsoredList.length) * 3500;
           } else if (detectedType === 'eleves' || detectedType === 'collectif') {
             amount = sponsoredList.length * 1000;

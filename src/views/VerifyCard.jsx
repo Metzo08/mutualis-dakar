@@ -14,23 +14,6 @@ import ProIcon from '../components/ProIcon';
 // médecins, pharmaciens et agents pour vérifier instantanément une carte scannée
 // et exécuter les actions médicales directes (Garantie, Ordonnance, Télémédecine, Radios, Antécédents).
 
-// eslint-disable-next-line no-unused-vars -- Helper d'âge, doublon local de `calculateAge` exporté par `src/utils/csuFormatter.js` (utilisé par CardStudio). Conservé tel quel pour ne pas toucher à la logique d'âge de la vue : à arbitrer.
-const calculateAge = (birthDateStr) => {
-  if (!birthDateStr) return 54;
-  try {
-    const parts = birthDateStr.split('/');
-    if (parts.length === 3) {
-      const year = parseInt(parts[2], 10);
-      if (!isNaN(year)) return Math.max(0, new Date().getFullYear() - year);
-    } else if (birthDateStr.includes('-')) {
-      const year = parseInt(birthDateStr.split('-')[0], 10);
-      if (!isNaN(year)) return Math.max(0, new Date().getFullYear() - year);
-    }
-    // eslint-disable-next-line no-unused-vars -- Date de naissance illisible : on retombe sur l'âge par défaut (54).
-  } catch (e) {}
-  return 54;
-};
-
 export default function VerifyCard({ setView = null, citizenUser = null, setCitizenUser = null }) {
   const [cmuNumber, setCmuNumber] = useState('');
   const [result, setResult] = useState(null);

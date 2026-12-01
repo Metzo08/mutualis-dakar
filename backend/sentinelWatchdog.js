@@ -35,6 +35,7 @@ class PlatformSentinel {
     this.quarantinedIps = new Map();  // ip -> { until, reason, incidentId }
     this.recentIncidents = [];        // last 50 incidents in memory
     this.lastAlertByKey = new Map();  // anti-spam cooldown (5 min per incident key)
+    this.consecutiveHealthFailures = 0; // anti faux-positifs : 2 échecs consécutifs requis
     this.healthState = {
       overall: 'OK',
       lastCheckAt: null,
@@ -182,26 +183,95 @@ class PlatformSentinel {
       teamStatus,
     });
 
-    // Étape 3 : Alerter Ahmed Tall (77 602 67 83) via Webhook n8n + Telegram direct
-    const ahmedDelivery = await this._notifyWebhook(ahmedWebhook, {
-      contact: AHMED_TALL_CONTACT,
-      recipientName: 'Ahmed Tall',
-      project: 'SenMutuelles (senmutuelles.sn)',
-      incidentId,
-      severity: incident.severity,
-      message: formattedAlert,
-    });
+    // Étape 3 : Alerter Ahmed Tall (77 602 67 83) — résilient même si n8n est hors ligne :
+    //   1) Webhook n8n (optionnel si configuré),
+    //   2) Telegram Bot direct (sans n8n, gratuit et instantané),
+    //   3) WhatsApp direct via CallMeBot ou Meta Cloud API (sans n8n),
+    //   4) Persistance PostgreSQL dans `audit_logs` (visible dans le Centre de Sécurité).
+    const isProduction = process.env.NODE_ENV === 'production';
+    const allowExternalAlerts =
+      isProduction ||
+      process.env.SENTINEL_EXTERNAL_ALERTS === 'true' ||
+      incident.category !== 'SERVICE_DEGRADED';
+
+    let ahmedDelivery = { sent: false, reason: 'suppressed_in_non_production' };
+    if (allowExternalAlerts && ahmedWebhook) {
+      ahmedDelivery = await this._notifyWebhook(ahmedWebhook, {
+        contact: AHMED_TALL_CONTACT,
+        recipientName: 'Ahmed Tall',
+        project: 'SenMutuelles (senmutuelles.cloud)',
+        incidentId,
+        severity: incident.severity,
+        message: formattedAlert,
+      });
+    }
 
     const tgToken = process.env.TELEGRAM_BOT_TOKEN || '';
     const tgChatId = process.env.TELEGRAM_CHAT_ID || '';
     let telegramDelivered = false;
-    if (tgToken && tgChatId) {
+    if (allowExternalAlerts && tgToken && tgChatId) {
       const tgRes = await this._notifyWebhook(`https://api.telegram.org/bot${tgToken}/sendMessage`, {
         chat_id: tgChatId,
         text: formattedAlert,
       });
       telegramDelivered = tgRes.sent;
     }
+
+    // Canal WhatsApp direct (sans n8n) : Meta Cloud API ou CallMeBot
+    let whatsappDelivered = false;
+    if (allowExternalAlerts) {
+      const waToken = process.env.WHATSAPP_CLOUD_TOKEN || '';
+      const waPhoneId = process.env.WHATSAPP_PHONE_NUMBER_ID || '';
+      const callMeBotKey = process.env.CALLMEBOT_API_KEY || '';
+      const cleanPhone = String(AHMED_TALL_CONTACT).replace(/[^0-9]/g, '');
+
+      if (waToken && waPhoneId && cleanPhone) {
+        try {
+          const ac = new AbortController();
+          const t = setTimeout(() => ac.abort(), 5000);
+          const waRes = await fetch(`https://graph.facebook.com/v20.0/${waPhoneId}/messages`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${waToken}`,
+            },
+            body: JSON.stringify({
+              messaging_product: 'whatsapp',
+              to: cleanPhone,
+              type: 'text',
+              text: { body: formattedAlert.slice(0, 3800) },
+            }),
+            signal: ac.signal,
+          });
+          clearTimeout(t);
+          whatsappDelivered = waRes.ok;
+        } catch { /* non bloquant */ }
+      } else if (callMeBotKey && cleanPhone) {
+        try {
+          const ac = new AbortController();
+          const t = setTimeout(() => ac.abort(), 5000);
+          const url = `https://api.callmebot.com/whatsapp.php?phone=${encodeURIComponent(cleanPhone)}&text=${encodeURIComponent(formattedAlert.slice(0, 1500))}&apikey=${encodeURIComponent(callMeBotKey)}`;
+          const cmbRes = await fetch(url, { signal: ac.signal });
+          clearTimeout(t);
+          whatsappDelivered = cmbRes.ok;
+        } catch { /* non bloquant */ }
+      }
+    }
+
+    // Persistance PostgreSQL dans audit_logs (fonctionne même sans n8n/Internet)
+    let dbAuditSaved = false;
+    try {
+      const { query } = require('./db');
+      await query(
+        `INSERT INTO audit_logs (action, actor, details) VALUES ($1, $2, $3)`,
+        [
+          `SENTINEL_${incident.category || 'ALERT'}`,
+          'Sentinelle 24/7 (Autonome)',
+          `[${incident.severity}] ${incident.title} — ${incident.plainExplanation} | Action: ${autoAction}`
+        ]
+      );
+      dbAuditSaved = true;
+    } catch { /* hors DB / CLI */ }
 
     const record = {
       id: incidentId,
@@ -218,6 +288,15 @@ class PlatformSentinel {
       teamReachable,
       ahmedContact: AHMED_TALL_CONTACT,
       ahmedWebhookDelivered: ahmedDelivery.sent,
+      telegramDelivered,
+      whatsappDelivered,
+      dbAuditSaved,
+      delivery: {
+        n8n: ahmedDelivery.sent,
+        telegram: telegramDelivered,
+        whatsapp: whatsappDelivered,
+        dbAudit: dbAuditSaved,
+      },
       escalationTimeoutMs: ESCALATION_TIMEOUT_MS,
       formattedAlert,
     };
@@ -376,35 +455,56 @@ class PlatformSentinel {
     ];
 
     for (const ep of endpoints) {
-      const t0 = Date.now();
-      try {
-        const ac = new AbortController();
-        const timer = setTimeout(() => ac.abort(), 5000);
-        const res = await fetch(ep.url, { ...(ep.options || {}), signal: ac.signal });
-        clearTimeout(timer);
-        const ok = res.status >= 200 && res.status < 400;
-        checks[ep.key] = { ok, status: res.status, ms: Date.now() - t0 };
-        if (!ok) hasFailure = true;
-      } catch (err) {
-        checks[ep.key] = { ok: false, status: 0, ms: Date.now() - t0, error: err.message };
-        hasFailure = true;
+      const isChatbot = ep.key.startsWith('chatbot');
+      const timeoutMs = isChatbot
+        ? Number(process.env.SENTINEL_CHATBOT_TIMEOUT_MS || 18000)
+        : Number(process.env.SENTINEL_ENDPOINT_TIMEOUT_MS || 8000);
+      const maxAttempts = isChatbot ? 2 : 1;
+
+      let attempt = 0;
+      let lastCheck = null;
+      while (attempt < maxAttempts) {
+        attempt++;
+        const t0 = Date.now();
+        try {
+          const ac = new AbortController();
+          const timer = setTimeout(() => ac.abort(), timeoutMs);
+          const res = await fetch(ep.url, { ...(ep.options || {}), signal: ac.signal });
+          clearTimeout(timer);
+          const ok = res.status >= 200 && res.status < 400;
+          lastCheck = { ok, status: res.status, ms: Date.now() - t0 };
+          if (ok) break;
+        } catch (err) {
+          lastCheck = { ok: false, status: 0, ms: Date.now() - t0, error: err.message };
+        }
       }
+
+      checks[ep.key] = lastCheck;
+      if (!lastCheck.ok) hasFailure = true;
+    }
+
+    if (hasFailure) {
+      this.consecutiveHealthFailures += 1;
+    } else {
+      this.consecutiveHealthFailures = 0;
     }
 
     this.healthState = {
       overall: hasFailure ? 'DEGRADED' : 'OK',
       lastCheckAt: new Date().toISOString(),
+      consecutiveFailures: this.consecutiveHealthFailures,
       checks,
     };
 
-    if (hasFailure) {
+    // Anti faux-positifs : on n'escalade SERVICE_DEGRADED qu'après 2 échecs consécutifs confirmés
+    if (hasFailure && this.consecutiveHealthFailures >= 2) {
       const failing = Object.entries(checks).filter(([, v]) => !v.ok).map(([k, v]) => `${k} (HTTP ${v.status || 'ERR'})`);
       await this.raiseIncident({
         severity: 'CRITIQUE',
         category: 'SERVICE_DEGRADED',
         component: failing.join(', '),
         title: 'Anomalie détectée sur un composant de la plateforme',
-        plainExplanation: `Un contrôle automatique a détecté qu'un ou plusieurs services ne répondent plus normalement : ${failing.join(', ')}.`,
+        plainExplanation: `Un contrôle automatique a détecté qu'un ou plusieurs services ne répondent plus normalement après ${this.consecutiveHealthFailures} vérifications consécutives : ${failing.join(', ')}.`,
         evidence: JSON.stringify(checks),
         specialists: ['sene-devops', 'sene-backend-dev', 'sene-database-engineer'],
         autoAction: `Diagnostic complet généré et envoyé. Le trafic sain continue d'être servi sur les modules opérationnels.`,
@@ -437,6 +537,13 @@ class PlatformSentinel {
       maintainer: 'Equipe Ngone Cisse (SEN-E-AGENCE)',
       emergencyContact: AHMED_TALL_DISPLAY,
       startedAt: this.startedAt,
+      alertChannels: {
+        dbAuditLogs: true,
+        localJsonl: true,
+        telegramDirect: Boolean(process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_CHAT_ID),
+        whatsappDirect: Boolean((process.env.WHATSAPP_CLOUD_TOKEN && process.env.WHATSAPP_PHONE_NUMBER_ID) || process.env.CALLMEBOT_API_KEY),
+        n8nWebhookOptional: Boolean(process.env.N8N_SENTINEL_WEBHOOK || process.env.ALERT_WEBHOOK_URL),
+      },
       health: this.healthState,
       quarantinedIps: Array.from(this.quarantinedIps.entries()).map(([ip, info]) => ({ ip, ...info })),
       recentIncidentsCount: this.recentIncidents.length,
