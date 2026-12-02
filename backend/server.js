@@ -1574,45 +1574,10 @@ async function resolveChatbotReply({ message, lang, history, isVoiceInput, whisp
     return { response: dateReply, replyLang: targetLang };
   }
 
-  // ── MAPPING THÉMATIQUE WOLOF DIRECT UNIQUEMENT SUR QUESTIONS SIMPLES (<= 6 mots, sans nuance) ──
+  // ── MAPPING THÉMATIQUE WOLOF UNIQUEMENT SI AUCUN LLM N'EST CONFIGURÉ ──
   const cleanW = lowMsg.replace(/[^a-z0-9àéèëñâôîûç\s]/gi, ' ').trim();
   const wWords = cleanW.split(/\s+/).filter(Boolean);
   const hasNuanceOrCompound = /(\bwalla\b|waladou|est-ce que|\baska\b|\bndax\b|\byépp\b|\byepp\b|\byiup\b|bounék|bu nekk|mëna jël|mënuñu|mounou|ëlëk|\bëmb\b|\bomba\b|enceinte|étant de|zhigien|djigin|jigéen|du fay|dafay fay|lutax|lu tax|générique|spécialité|am na yoo|am na yu|dafa am)/i.test(cleanW);
-
-  // ── INTERCEPTIONS INSTANTANÉES (0 ms & 0 token Groq) : SALUTATIONS, REMERCIEMENTS, FAQ SIMPLES ──
-  // Permet une réactivité humaine immédiate (< 400ms avec voix) et préserve le quota Groq (évite les 429).
-  if (wWords.length <= 7 && !hasNuanceOrCompound) {
-    if (/^(salamaalekum|asalaa\s*maalekum|salaam|na\s*nga\s*def|nanga\s*def|nangadef|j[àa]mm\s*rekk|zahara\s*nanga\s*def|nanga\s*def\s*zahara)$/i.test(cleanW)) {
-      return { response: CANONICAL_WOLOF_REPLIES.greeting, decodedText: message, replyLang: 'wo' };
-    }
-    if (/^(j[ëe]r[ëe]j[ëe]f|dieuredieuf|jerejef|jërëjëf\s*zahara)$/i.test(cleanW)) {
-      return { response: CANONICAL_WOLOF_REPLIES.jerejef, decodedText: 'Jërëjëf', replyLang: 'wo' };
-    }
-    if (/(dégg nga wolof|degg nga wolof|dingawolof|ndegu moulof|degu moulof|parles[- ]tu wolof|tu parles wolof)/i.test(cleanW)) {
-      return { response: CANONICAL_WOLOF_REPLIES.wolof_confirm, decodedText: 'Dégg nga wolof bu baax ?', replyLang: 'wo' };
-    }
-    if (!speaksWolof && !speaksEnglish && /^(bonjour|salut|bonsoir|coucou|bonjour\s+zahara|salut\s+zahara|bonsoir\s+zahara)$/i.test(cleanW)) {
-      return {
-        response: `${temporal.salutationFr} Je suis Zahara, votre conseillère SenMutuelles. Comment puis-je vous aider aujourd'hui ?`,
-        replyLang: 'fr'
-      };
-    }
-    if (!speaksWolof && !speaksEnglish && /^(merci|merci\s+beaucoup|merci\s+zahara)$/i.test(cleanW)) {
-      return {
-        response: "Avec plaisir ! N'hésitez pas si vous avez une autre question sur vos droits SenMutuelles.",
-        replyLang: 'fr'
-      };
-    }
-    if (!speaksWolof && !speaksEnglish && /(quel est le tarif|tarif annuel|combien co[uû]te|prix de la cotisation|prix adhésion|montant cotisation)/i.test(cleanW)) {
-      return {
-        response: "La cotisation annuelle UNAMUSC est de 4 500 FCFA par personne (1 000 FCFA la carte plus 3 500 FCFA de cotisation), payable par Wave ou Orange Money.",
-        replyLang: 'fr'
-      };
-    }
-    if (speaksWolof && /(cotisation|tarif|prix|ñata|ñaata|combien|\bfay\b|xaalis|4\s*500|4500)/i.test(cleanW) && !/(hopital|opitaal|feebar|maternite|maternité|pharmacie|garab|suspend|eleve|élève|daara)/i.test(cleanW)) {
-      return { response: CANONICAL_WOLOF_REPLIES.tarifs, decodedText: "Ñaata la cotisation bi ?", replyLang: 'wo' };
-    }
-  }
 
   const hasLiveLlm = Boolean(process.env.GROQ_API_KEY || process.env.GEMINI_API_KEY);
   if (!hasLiveLlm && speaksWolof && wWords.length <= 6 && !hasNuanceOrCompound) {
@@ -1680,13 +1645,12 @@ async function resolveChatbotReply({ message, lang, history, isVoiceInput, whisp
     }
   }
 
-  // ── MOTEUR CONVERSATIONNEL INTELLIGENT GROQ (FR / WOLOF DE DAKAR / EN) ──
-  // Réponse directe sans JSON rigide cassant : comprend TOUTES les questions nuancées,
-  // suit l'historique des 8 derniers échanges, et répond comme un vrai conseiller humain.
-  if (process.env.GROQ_API_KEY && process.env.NODE_ENV !== 'test') {
-    try {
-      const baseOfficialFacts = `CONNAISSANCES OFFICIELLES SENMUTUELLES (UNAMUSC SÉNÉGAL) :
-- Tarifs & Adhésion : Formule Individuelle 4 500 FCFA/an (1 000 FCFA carte + 3 500 FCFA cotisation). Formule Familiale : 1 000 FCFA carte du chef de ménage + 3 500 FCFA/an par membre. CSU Élèves & Daaras : 1 000 FCFA/an. Réactivation carte suspendue : 10 500 FCFA. Paiement par Wave ou Orange Money. Inscription dans Services en ligne > Nouvelle adhésion.
+  // ── MOTEUR CONVERSATIONNEL INTELLIGENT (GEMINI 2.5 FLASH GRATUIT + GROQ QWEN3.8 / GPT-OSS-120B) ──
+  // Comprend TOUTES les questions nuancées (FR / WOLOF DE DAKAR / EN), suit les 8 derniers échanges,
+  // ne répète jamais une formule déjà dite et répond comme une vraie conseillère humaine.
+  if ((process.env.GEMINI_API_KEY || process.env.GROQ_API_KEY) && process.env.NODE_ENV !== 'test') {
+    const baseOfficialFacts = `CONNAISSANCES OFFICIELLES SENMUTUELLES (UNAMUSC SÉNÉGAL) :
+- Tarifs & Adhésion : Formule Individuelle 4 500 FCFA/an (1 000 FCFA carte + 3 500 FCFA cotisation). Formule Familiale : 1 000 FCFA carte du chef de ménage + 3 500 FCFA/an par membre (ex: 1 parent + 3 enfants = 1 000 + 4 x 3 500 = 15 000 FCFA/an). CSU Élèves & Daaras : 1 000 FCFA/an. Réactivation carte suspendue : 10 500 FCFA. Paiement par Wave ou Orange Money. Inscription dans Services en ligne > Nouvelle adhésion.
 - Période d'observation : 30 jours après le premier paiement de cotisation avant activation complète des droits.
 - Femmes enceintes ("jigéen bu ëmb") & Maternité : Consultations prénatales (CPN 1 à 4), accouchement, kit d'accouchement, fer/acide folique et vaccins PEV du nourrisson sont 100% GRATUITS (0 FCFA) une fois assurée. Si elle n'est pas encore inscrite, elle adhère à 4 500 FCFA/an puis la maternité est gratuite.
 - Enfants mineurs (< 18 ans) : Rattachés directement à la carte du chef de ménage (affichés au verso et au scan du QR code) avec prise en charge pédiatrique.
@@ -1697,90 +1661,149 @@ async function resolveChatbotReply({ message, lang, history, isVoiceInput, whisp
 - Parrainage Solidaire : 4 500 FCFA/an pour offrir une mutuelle à une personne démunie.
 - Date/heure actuelle à Dakar : ${temporal.dakarDateStr}, ${temporal.dakarTimeStr}.`;
 
-      const conversationalSystemPrompt = speaksWolof
-        ? `Tu es Zahara, conseillère santé humaine, intelligente et chaleureuse de SenMutuelles (UNAMUSC Sénégal).
+    const wolofStyleExamples = `EXEMPLES DE BON WOLOF DE DAKAR (style naturel et grammaticalement juste) :
+- "Ñaata la cotisation bi ?" -> "Cotisation bi 4 500 FCFA la ci at mi, mën nga ko fay ci Wave walla Orange Money. Booy bokk, demal ci Services en ligne ngir bindu ci ñaari simili."
+- "Jigéen bu ëmb ndax dafay fay ?" -> "Déedéet, soo bokkee ci mutuelle bi, sa suivi grossesse ak sa wësin 100% gratuit la ci UNAMUSC. CPN yi, kit d'accouchement bi ak vaccins xale bi yépp 0 FCFA lañu."
+- "Sama doom dafa feebar, fan laa ko mën a yóbbu ?" -> "Yàlla na ko Yàlla wéral ! Mën nga ko yóbbu ci Hôpital Principal, Fann, Le Dantec walla Abass Ndao, mutuelle bi day fay 80% ba 100% ci lettre de garantie."`;
+
+    const conversationalSystemPrompt = speaksWolof
+      ? `Tu es Zahara, conseillère santé humaine, intelligente et chaleureuse de SenMutuelles (UNAMUSC Sénégal).
 L'utilisateur te parle en WOLOF (ou mélange Wolof-Français de Dakar).
 ${baseOfficialFacts}
+${wolofStyleExamples}
 RÈGLES STRICTES :
-1. Comprends précisément la question réelle de l'utilisateur (y compris si la transcription vocale a déformé des mots wolof comme "djigin/zhigien bu omba" = femme enceinte, "garab yépp" = tous les médicaments, "fajukaay/opitaal" = hôpital).
-2. Réponds DIRECTEMENT à sa question en WOLOF DE DAKAR NATUREL, CLAIR ET AUTHENTIQUE (2 phrases courtes maximum, environ 25 à 40 mots, ton humain et bienveillant).
-3. Ne mets JAMAIS de markdown (*, #, puces), JAMAIS de JSON, JAMAIS d'emoji, et ne répète jamais une réponse générique hors-sujet.`
-        : speaksEnglish
-          ? `You are Zahara, a warm, intelligent human health advisor for SenMutuelles (UNAMUSC Senegal).
+1. Comprends précisément la question réelle de l'utilisateur et l'historique de conversation.
+2. Réponds DIRECTEMENT à sa question exacte en VRAI WOLOF DE DAKAR naturel, clair et compréhensible (2 phrases courtes maximum, 20 à 38 mots). N'invente jamais de faux mots wolof.
+3. Ne répète JAMAIS une phrase déjà dite dans l'historique. Zéro markdown (*, #, puces), zéro JSON, zéro emoji.`
+      : speaksEnglish
+        ? `You are Zahara, a warm, intelligent human health advisor for SenMutuelles (UNAMUSC Senegal).
 ${baseOfficialFacts}
-RULES: Answer the user's exact question directly in clear, natural English (max 2 short sentences, no markdown, no emojis, no JSON).`
-          : `Tu es Zahara, conseillère santé humaine, intelligente et chaleureuse de SenMutuelles (UNAMUSC Sénégal).
+RULES: Answer the user's exact question directly in clear, natural English (max 2 short sentences, never repeat previous replies, no markdown, no emojis, no JSON).`
+        : `Tu es Zahara, conseillère santé humaine, intelligente et chaleureuse de SenMutuelles (UNAMUSC Sénégal).
 ${baseOfficialFacts}
 RÈGLES STRICTES :
-1. Lis attentivement la question exacte de l'utilisateur (et l'historique de conversation) et réponds-y DIRECTEMENT, précisément et intelligemment.
-2. Si l'utilisateur pose une question générale de santé (ex. paludisme, diabète, tension, fièvre, grossesse), donne un conseil clair, bienveillant et pratique puis mentionne comment SenMutuelles peut l'aider.
-3. Réponds en 2 phrases courtes et naturelles (environ 25 à 45 mots), comme une vraie conseillère au téléphone : chaleur humaine, zéro markdown (*, #, tirets), zéro JSON, zéro emoji.
-4. Si l'utilisateur écrit en Wolof dans ce tour, réponds-lui en Wolof de Dakar naturel.`;
+1. Lis attentivement la question exacte de l'utilisateur et l'historique de conversation, et réponds-y DIRECTEMENT, précisément et différemment à chaque tour.
+2. Si l'utilisateur pose une question générale de santé (ex. paludisme, diabète, tension, fièvre, grossesse, pédiatrie), donne un conseil médical clair, rassurant et pratique, puis indique comment SenMutuelles peut l'accompagner.
+3. Réponds en 2 phrases courtes et naturelles (25 à 45 mots), comme une vraie conseillère au téléphone : chaleur humaine, JAMAIS de répétition mécanique, zéro markdown (*, #, tirets), zéro JSON, zéro emoji.
+4. Si l'utilisateur écrit en Wolof dans ce tour, réponds-lui en vrai Wolof de Dakar naturel.`;
 
-      const groqUserContent = hasDualAsr
-        ? `Transcription vocale (Whisper) : "${whisperText}"\nTranscription Wolof (HuBERT) : "${hubertText}"`
-        : message;
+    const groqUserContent = hasDualAsr
+      ? `Transcription vocale (Whisper) : "${whisperText}"\nTranscription Wolof (HuBERT) : "${hubertText}"`
+      : message;
 
-      const groqStarted = Date.now();
-      const groqModels = [
-        process.env.GROQ_CHAT_MODEL || 'openai/gpt-oss-20b',
-        'qwen/qwen3.8-27b'
-      ];
-      let groqModel = groqModels[0];
-      let groqRes = null;
-      for (const candidateModel of groqModels) {
-        groqModel = candidateModel;
-        const bodyPayload = {
-          model: candidateModel,
-          temperature: 0.4,
-          max_tokens: 500,
-          messages: [
-            { role: 'system', content: conversationalSystemPrompt },
-            ...((history || []).slice(-8).map(h => ({
-              role: h.sender === 'user' ? 'user' : 'assistant',
-              content: h.text || ''
-            }))),
-            { role: 'user', content: groqUserContent }
-          ]
-        };
-        if (candidateModel.includes('gpt-oss')) {
-          bodyPayload.reasoning_effort = 'low';
-        }
-        groqRes = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+    const cleanLlmText = (txt) => String(txt || '')
+      .replace(/<think>[\s\S]*?<\/think>/gi, '')
+      .replace(/\*+/g, '')
+      .replace(/^\s*[-•#]+\s*/gm, '')
+      .replace(/\s{2,}/g, ' ')
+      .trim();
+
+    // 1. Google Gemini 2.5 Flash (tier gratuit AI Studio : excellent en Wolof + Français)
+    if (process.env.GEMINI_API_KEY) {
+      try {
+        const gStarted = Date.now();
+        const geminiModel = process.env.GEMINI_CHAT_MODEL || 'gemini-2.5-flash';
+        const geminiHistory = (history || []).slice(-8).map(h => ({
+          role: h.sender === 'user' ? 'user' : 'model',
+          parts: [{ text: h.text || '' }]
+        }));
+        const gemRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${geminiModel}:generateContent?key=${process.env.GEMINI_API_KEY}`, {
           method: 'POST',
-          headers: {
-            'Authorization': 'Bearer ' + process.env.GROQ_API_KEY,
-            'Content-Type': 'application/json'
-          },
-          body: JSON.stringify(bodyPayload),
-          signal: AbortSignal.timeout(7000)
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            systemInstruction: { parts: [{ text: conversationalSystemPrompt }] },
+            contents: [...geminiHistory, { role: 'user', parts: [{ text: groqUserContent }] }],
+            generationConfig: { temperature: 0.45, maxOutputTokens: 350 }
+          }),
+          signal: AbortSignal.timeout(7500)
         });
-        if (groqRes.ok) break;
-        console.warn(`[Chatbot Groq] ${candidateModel} HTTP ${groqRes.status}`);
-        if (groqRes.status !== 429 && groqRes.status < 500) break;
-      }
-
-      if (groqRes && groqRes.ok) {
-        const gData = await groqRes.json();
-        const rawText = (gData.choices?.[0]?.message?.content || '')
-          .replace(/<think>[\s\S]*?<\/think>/gi, '')
-          .replace(/\*+/g, '')
-          .replace(/^\s*[-•#]+\s*/gm, '')
-          .replace(/\s{2,}/g, ' ')
-          .trim();
-
-        if (rawText && rawText.length >= 6) {
-          const replyLang = detectTurnLanguage(rawText, targetLang);
-          console.log(`[Chatbot Groq ${groqModel}] ${Date.now() - groqStarted}ms (replyLang=${replyLang})`);
-          return { response: rawText, replyLang };
+        if (gemRes.ok) {
+          const gData = await gemRes.json();
+          const rawText = cleanLlmText(gData.candidates?.[0]?.content?.parts?.[0]?.text);
+          if (rawText && rawText.length >= 6) {
+            const replyLang = detectTurnLanguage(rawText, targetLang);
+            console.log(`[Chatbot Gemini ${geminiModel}] ${Date.now() - gStarted}ms (replyLang=${replyLang})`);
+            return { response: rawText, replyLang };
+          }
+        } else {
+          console.warn(`[Chatbot Gemini] HTTP ${gemRes.status} -> bascule Groq`);
         }
+      } catch (gemErr) {
+        console.warn('[Chatbot Gemini] Repli Groq :', gemErr.message);
       }
-    } catch (groqErr) {
-      console.warn('[Chatbot Groq] Repli local immédiat :', groqErr.message);
+    }
+
+    // 2. Groq Cloud (gratuit, ultra-rapide) : qwen3.8-27b (meilleur Wolof/FR) -> gpt-oss-120b -> gpt-oss-20b
+    if (process.env.GROQ_API_KEY) {
+      try {
+        const groqStarted = Date.now();
+        const groqModels = [
+          process.env.GROQ_CHAT_MODEL || 'qwen/qwen3.8-27b',
+          'openai/gpt-oss-120b',
+          'openai/gpt-oss-20b'
+        ];
+        let groqModel = groqModels[0];
+        let groqRes = null;
+        for (const candidateModel of groqModels) {
+          groqModel = candidateModel;
+          const bodyPayload = {
+            model: candidateModel,
+            temperature: 0.45,
+            max_tokens: 450,
+            messages: [
+              { role: 'system', content: conversationalSystemPrompt },
+              ...((history || []).slice(-8).map(h => ({
+                role: h.sender === 'user' ? 'user' : 'assistant',
+                content: h.text || ''
+              }))),
+              { role: 'user', content: groqUserContent }
+            ]
+          };
+          if (candidateModel.includes('gpt-oss')) {
+            bodyPayload.reasoning_effort = 'low';
+          }
+          groqRes = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+            method: 'POST',
+            headers: {
+              'Authorization': 'Bearer ' + process.env.GROQ_API_KEY,
+              'Content-Type': 'application/json'
+            },
+            body: JSON.stringify(bodyPayload),
+            signal: AbortSignal.timeout(8000)
+          });
+          if (groqRes.ok) break;
+          console.warn(`[Chatbot Groq] ${candidateModel} HTTP ${groqRes.status}`);
+          if (groqRes.status !== 429 && groqRes.status < 500) break;
+        }
+
+        if (groqRes && groqRes.ok) {
+          const gData = await groqRes.json();
+          const rawText = cleanLlmText(gData.choices?.[0]?.message?.content);
+          if (rawText && rawText.length >= 6) {
+            const replyLang = detectTurnLanguage(rawText, targetLang);
+            console.log(`[Chatbot Groq ${groqModel}] ${Date.now() - groqStarted}ms (replyLang=${replyLang})`);
+            return { response: rawText, replyLang };
+          }
+        }
+      } catch (groqErr) {
+        console.warn('[Chatbot Groq] Repli local immédiat :', groqErr.message);
+      }
     }
   }
 
   return null;
+}
+
+// Filtre anti-hallucinations Whisper (empêche la répétition de phrases fantômes sur silence/bruit)
+function isWhisperHallucination(text) {
+  const s = String(text || '').trim();
+  if (!s || s.length < 2) return true;
+  if (/^(sous[- ]titres?|merci d['’]avoir regard[ée]|amara\.org|abonnez[- ]vous|thank you for watching|you\.?|\.+|merci\.?|bonjour\.?)$/i.test(s) && s.length <= 28) {
+    // "Merci" seul ou "Bonjour" seul en 1 mot sur bruit court n'est filtré que pour les artefacts connus ci-dessous
+    if (/^(sous[- ]titres?|merci d['’]avoir regard[ée]|amara\.org|abonnez[- ]vous|thank you for watching|you\.?|\.+)$/i.test(s)) return true;
+  }
+  if (/sous[- ]titrage|st['’]501|radio[- ]canada|merci pour votre attention/i.test(s)) return true;
+  return false;
 }
 
 app.post('/api/chatbot/voice', async (req, res) => {
@@ -1794,24 +1817,74 @@ app.post('/api/chatbot/voice', async (req, res) => {
       return res.json({ silentRetry: true, transcript: '', response: '' });
     }
 
-    const ext = String(mimeType || '').includes('wav') ? 'wav' : String(mimeType || '').includes('ogg') ? 'ogg' : 'webm';
-    const form = new FormData();
-    form.append('file', new Blob([audioBuf], { type: mimeType || 'audio/webm' }), `speech.${ext}`);
-    form.append('model', 'whisper-large-v3-turbo');
-    if (lang === 'fr') {
-      form.append('language', 'fr');
-      form.append('prompt', 'SenMutuelles UNAMUSC CSU couverture santé mutuelle tarifs cotisation pharmacie hôpital maternité.');
-    } else if (lang === 'en') {
-      form.append('language', 'en');
-      form.append('prompt', 'SenMutuelles UNAMUSC CSU Senegal health insurance coverage tariffs hospital pharmacy maternity telemedicine.');
-    } else if (lang === 'wo') {
-      form.append('prompt', 'SenMutuelles, UNAMUSC, CSU, Sénégal, Ndakaaru, cotisation, 4500 FCFA, faràn seefa, jigéen bu ëmb, ndax dafay fay, opitaal Principal Fann Le Dantec Abass Ndao, fajukaay, pharmacie garab ordonnance, maternité gratuit, adhésion bokk, parrainage, télémédecine.');
-    } else {
-      // Mode Auto trilingue : termes domaine neutres sans amorce "Bonjour/Hello" pour éviter l'écho Whisper
-      form.append('prompt', 'SenMutuelles, UNAMUSC, CSU, Sénégal, Ndakaaru, cotisation, 4500 FCFA, jigéen bu ëmb, maternité, garab pharmacie ordonnance, opitaal Principal Fann Le Dantec Abass Ndao, adhésion bokk, parrainage, télémédecine, health insurance coverage.');
+    const t0 = Date.now();
+    const safeMime = String(mimeType || 'audio/wav').split(';')[0].trim();
+
+    // ── VOIE ROYALE AUDIO NATIF WOLOF / FR : Gemini 2.5 Flash écoute directement l'audio (sans Whisper !) ──
+    if (process.env.GEMINI_API_KEY && process.env.NODE_ENV !== 'test') {
+      try {
+        const geminiModel = process.env.GEMINI_CHAT_MODEL || 'gemini-2.5-flash';
+        const temporal = getDakarTemporalContext(lang === 'wo' ? 'wo' : 'fr');
+        const historyBlock = (history || []).slice(-6).map(h => `${h.sender === 'user' ? 'Utilisateur' : 'Zahara'}: ${h.text}`).join('\n');
+        const audioPrompt = `Tu es Zahara, conseillère santé humaine et chaleureuse de SenMutuelles (UNAMUSC Dakar, Sénégal).
+Écoute attentivement cet enregistrement vocal (qui peut être en Wolof de Dakar, en Français ou en Anglais).
+Faits officiels : Formule Individuelle 4 500 FCFA/an (1 000 carte + 3 500 cotisation), Familiale 1 000 + 3 500/membre, Wave/Orange Money, hôpitaux agréés 80-100% (Principal, Fann, Le Dantec, Abass Ndao, Dalal Jamm), pharmacie 50% génériques sur ordonnance 48h, maternité 100% gratuite, télémédecine vidéo HD, élèves/daaras 1 000 FCFA/an, réactivation 10 500 FCFA. Date Dakar : ${temporal.dakarDateStr}, ${temporal.dakarTimeStr}.
+${historyBlock ? `Historique récent :\n${historyBlock}\n` : ''}
+Réponds STRICTEMENT en JSON valide (sans bloc markdown) avec 3 champs :
+{"transcript":"ce que l'utilisateur a dit exactement","replyLang":"wo|fr|en","response":"ta réponse directe, naturelle et chaleureuse en 2 phrases courtes (en vrai Wolof de Dakar si l'utilisateur parle Wolof, en Français s'il parle Français), sans répéter l'historique, sans emoji"}
+Si l'audio est vide, inaudible ou juste du bruit ambiant, renvoie {"silentRetry":true}.`;
+
+        const gemRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${geminiModel}:generateContent?key=${process.env.GEMINI_API_KEY}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{
+              role: 'user',
+              parts: [
+                { text: audioPrompt },
+                { inline_data: { mime_type: safeMime, data: audioBase64 } }
+              ]
+            }],
+            generationConfig: { temperature: 0.35, maxOutputTokens: 400, responseMimeType: 'application/json' }
+          }),
+          signal: AbortSignal.timeout(10000)
+        });
+        if (gemRes.ok) {
+          const gData = await gemRes.json();
+          const rawJson = (gData.candidates?.[0]?.content?.parts?.[0]?.text || '').trim();
+          const parsed = JSON.parse(rawJson.replace(/^```json\s*|\s*```$/gi, ''));
+          if (parsed.silentRetry) {
+            return res.json({ silentRetry: true, transcript: '', response: '' });
+          }
+          if (parsed.response && parsed.response.trim().length >= 5) {
+            const replyLang = detectTurnLanguage(parsed.response, parsed.replyLang || lang);
+            console.log(`[Gemini Native Audio] (${Date.now() - t0}ms) lang=${replyLang} | "${(parsed.transcript || '').slice(0, 60)}"`);
+            return res.json({
+              transcript: parsed.transcript || '',
+              decodedText: parsed.transcript || '',
+              replyLang,
+              response: parsed.response.trim()
+            });
+          }
+        }
+      } catch (gemAudioErr) {
+        console.warn('[Gemini Native Audio] Bascule Whisper :', gemAudioErr.message);
+      }
     }
 
-    const t0 = Date.now();
+    const ext = safeMime.includes('wav') ? 'wav' : safeMime.includes('ogg') ? 'ogg' : 'webm';
+    const form = new FormData();
+    form.append('file', new Blob([audioBuf], { type: safeMime }), `speech.${ext}`);
+    // whisper-large-v3 est plus fidèle que turbo sur les accents sénégalais et le Wolof
+    form.append('model', lang === 'fr' ? 'whisper-large-v3-turbo' : 'whisper-large-v3');
+    if (lang === 'fr') {
+      form.append('language', 'fr');
+    } else if (lang === 'en') {
+      form.append('language', 'en');
+    }
+    // IMPORTANT : ne PAS injecter un long prompt bourré de mots-clés (tarifs, 4500 FCFA...)
+    // sinon Whisper l'hallucine et le répète en boucle sur les audios courts ou en Wolof !
+
     const useHubertWolof = (!lang || lang === 'auto' || lang === 'wo');
 
     const runWhisper = async () => {
@@ -1820,7 +1893,7 @@ app.post('/api/chatbot/voice', async (req, res) => {
           method: 'POST',
           headers: { 'Authorization': 'Bearer ' + process.env.GROQ_API_KEY },
           body: form,
-          signal: AbortSignal.timeout(8000)
+          signal: AbortSignal.timeout(9000)
         });
         if (!wRes.ok) {
           const errTxt = await wRes.text();
@@ -1831,7 +1904,12 @@ app.post('/api/chatbot/voice', async (req, res) => {
           return { text: '' };
         }
         const wData = await wRes.json();
-        return { text: (wData.text || '').trim() };
+        const cleaned = (wData.text || '').trim();
+        if (isWhisperHallucination(cleaned)) {
+          console.log('[ASR Whisper] Hallucination filtrée :', cleaned);
+          return { text: '' };
+        }
+        return { text: cleaned };
       } catch (we) {
         console.warn('[ASR Whisper] Erreur:', we.message);
         return { text: '' };

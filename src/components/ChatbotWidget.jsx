@@ -350,25 +350,19 @@ export default function ChatbotWidget({ lang, setView }) {
         setLastBotReply(data.response);
 
         // Lit la réponse à haute voix dans la langue détectée (WO / FR / EN)
-        speakText(data.response, () => {
-          // Si nous sommes en mode vocal interactif, on peut réactiver l'écoute pour continuer la discussion
-          if (isVoiceInput && interactionMode === 'voice') {
-            setTimeout(() => {
-              if (startListeningRef.current) startListeningRef.current();
-            }, 250);
-          }
-        }, data.replyLang || null);
+        // IMPORTANT : on ne relance PAS automatiquement le micro juste après la voix
+        // (sinon le micro capte l'écho du haut-parleur et fait répéter la même phrase en boucle).
+        speakText(data.response, null, data.replyLang || null);
       }
     })
     .catch((err) => {
       setIsTyping(false);
       console.warn("Erreur chatbot:", err.message);
-      const fallbackMsg = chatLang === 'wo' 
-        ? "Jërëjëf ! Mën nga fay 4500 FCFA ci CSU ngir jot 50% ci pharmacie ak 80% ci hôpitaux." 
-        : "Merci ! Votre mutuelle SenMutuelles prend en charge 50% en pharmacie et 80% à l'hôpital pour 4 500 FCFA/an.";
+      const fallbackMsg = chatLang === 'wo'
+        ? "Pardon, connexion bi dafa yeex tuuti. Jéemaatal sa laaj ci ñaari seconde."
+        : "Désolée, la connexion a été momentanément interrompue. Pouvez-vous répéter votre question ?";
       setMessages(prev => [...prev, { sender: 'bot', text: fallbackMsg }]);
       setLastBotReply(fallbackMsg);
-      speakText(fallbackMsg);
     });
   }, [messages, chatLang, interactionMode, speakText]);
 
@@ -504,20 +498,16 @@ export default function ChatbotWidget({ lang, setView }) {
       if (data.response) {
         setMessages(prev => [...prev, { sender: 'bot', text: data.response }]);
         setLastBotReply(data.response);
-        speakText(data.response, () => {
-          if (userShown && interactionMode === 'voice') {
-            setTimeout(() => {
-              if (startListeningRef.current) startListeningRef.current();
-            }, 450);
-          }
-        }, data.replyLang || null);
+        // Pas de réactivation automatique immédiate du micro (évite l'écho haut-parleur / boucle infinie)
+        speakText(data.response, null, data.replyLang || null);
       }
     } catch (err) {
       setIsTyping(false);
       console.warn('Erreur envoi vocal Wolof:', err.message);
-      const fallback = "Dégguma bu baax sa wax ji. Mën nga ma laaj ci wallu tarifs, hôpitaux, pharmacie, maternité walla CSU. Lan nga bëgg xam ?";
+      const fallback = chatLang === 'fr'
+        ? "Je n'ai pas bien entendu votre message vocal. Appuyez sur le micro et réessayez."
+        : "Dégguma bu baax sa wax ji. Bësal micro bi te jéemaatal.";
       setLastBotReply(fallback);
-      speakText(fallback);
     }
   };
 
