@@ -2005,6 +2005,25 @@ if (!fs.existsSync(ttsCacheDir)) {
   fs.mkdirSync(ttsCacheDir, { recursive: true });
 }
 
+/**
+ * Séparation STRICTE des voix TTS :
+ *  - La voix Wolof de Dakar (GalsenAI) ne lit QUE du Wolof.
+ *  - La voix Française (DeniseNeural) ne lit QUE du Français.
+ */
+function detectStrictTtsLang(cleanText, requestedLang = 'fr') {
+  const low = String(cleanText || '').toLowerCase();
+  const req = String(requestedLang || 'fr').toLowerCase();
+  if (req === 'en' || req === 'english') return 'en';
+
+  const wolofMatches = (low.match(/\b(salamaalekum|asalaa|nanga|na\s+nga|j[ëe]r[ëe]j[ëe]f|ñaata|ñata|mën|mëna|mënee|bëgg|dafa|dañuy|dañu|mooy|ngir|rekk|faju|fajukaay|garab|xale|doom|mbokk|wér-gi-yaram|léegi|ndax|walla|demal|bindal|waxal|tontu|jël|bokk|dalal|jàmm|ëmb|jigéen|laa|lañu|lañuy|ñu|ñoo|ñooy|sama|say|waaw|d[ée]ed[ée]et|mangi|mungi|am\s+na|amul|dina|dinañu|dinagn|y[ée]pp|benn|ñaar|ñett|fukk|t[ée]em[ée]er|junni|at\s+mi|la\s+ci|bi\s+\d+|sa\s+(carte|mutuelle|sant|tur|wér|laaj)|ci\s+(at|dakar|ndakaaru|csu|mutuelle|pharmacie|h[ôo]pit|tab|wallu|biir|kaw|suuf))\b/gi) || []).length;
+  const frenchMatches = (low.match(/\b(bonjour|bonsoir|vous|votre|vos|nous|notre|pour|avec|dans|les|des|une|sont|est|pouvez|veuillez|merci|comment|aujourd'hui|mutuelle|couverture|santé|gratuite|agréés|ordonnance|téléconsultation|adhérer)\b/gi) || []).length;
+
+  if (wolofMatches >= 2 || (wolofMatches >= 1 && (isWolofText(cleanText) || frenchMatches === 0))) return 'wo';
+  if (wolofMatches === 0 && !isWolofText(cleanText) && frenchMatches >= 2) return 'fr';
+  if (req === 'wo' || req === 'wolof') return 'wo';
+  return isWolofText(cleanText) ? 'wo' : 'fr';
+}
+
 async function handleTtsRequest(req, res) {
   try {
     const text = req.query.text || req.body?.text;
@@ -2016,12 +2035,14 @@ async function handleTtsRequest(req, res) {
     }
 
     const cleanText = text.trim();
-    const isEnglish = (lang === 'en' || lang === 'english');
-    const isWolof = !isEnglish && (lang === 'wo' || lang === 'wolof' || isWolofText(cleanText));
-    const langKey = isWolof ? 'wo' : (isEnglish ? 'en' : 'fr');
+    const langKey = detectStrictTtsLang(cleanText, lang);
+    const isEnglish = (langKey === 'en');
+    const isWolof = (langKey === 'wo');
     const { normalizeWolofForTTS } = require('./phonetics.js');
 
-    // 0. Cache instantané ultra-rapide (0 à 15 ms) : WAV natif Pocket-TTS/Oolel ou MP3 Denise/Jenny
+    // 0. Cache instantané ultra-rapide (0 à 15 ms) :
+    //    - En WOLOF : UNIQUEMENT WAV natif GalsenAI (JAMAIS de MP3 français en cache !)
+    //    - En FR/EN : MP3 Denise/Jenny
     const candidateKeys = [];
     if (isWolof) {
       const normText = typeof normalizeWolofForTTS === 'function' ? normalizeWolofForTTS(cleanText) : cleanText;
@@ -2041,42 +2062,48 @@ async function handleTtsRequest(req, res) {
         res.setHeader('X-TTS-Cache', isWolof ? 'HIT_WOLOF_WAV' : 'HIT_WAV');
         return res.sendFile(wavFile);
       }
-      const mp3File = path.join(ttsCacheDir, h + '.mp3');
-      if (fs.existsSync(mp3File) && fs.statSync(mp3File).size > 1000) {
-        res.setHeader('Content-Type', 'audio/mpeg');
-        res.setHeader('X-TTS-Cache', 'HIT_MP3');
-        return res.sendFile(mp3File);
-      }
-    }
-
-    // 1. Micro-service Wolof Natif (accent sénégalais GalsenAI Pocket-TTS 0.1B sur CPU — ~250-500ms)
-    const wolofTtsBase = process.env.WOLOF_TTS_URL || process.env.TTS_SERVER_URL || '';
-    if (isWolof && wolofTtsBase) {
-      try {
-        const ttsRes = await fetch(`${wolofTtsBase.replace(/\/$/, '')}/tts?text=${encodeURIComponent(cleanText)}`, {
-          signal: AbortSignal.timeout(12000)
-        });
-        if (ttsRes.ok) {
-          const audioBuf = Buffer.from(await ttsRes.arrayBuffer());
-          const cType = ttsRes.headers.get('content-type') || 'audio/wav';
-          if (audioBuf.length > 500) {
-            // Persister sur disque pour un rendu 0 ms à tous les appels suivants
-            try {
-              const h = crypto.createHash('md5').update(`wo_${cleanText.toLowerCase()}`).digest('hex');
-              fs.writeFileSync(path.join(ttsCacheDir, `${h}.wav`), audioBuf);
-            } catch { /* ignore */ }
-            res.setHeader('Content-Type', cType);
-            res.setHeader('Cache-Control', 'public, max-age=86400');
-            res.setHeader('X-TTS-Cache', ttsRes.headers.get('x-tts-cache') || 'WOLOF_POCKET_TTS_GALSENAI');
-            return res.send(audioBuf);
-          }
+      if (!isWolof) {
+        const mp3File = path.join(ttsCacheDir, h + '.mp3');
+        if (fs.existsSync(mp3File) && fs.statSync(mp3File).size > 1000) {
+          res.setHeader('Content-Type', 'audio/mpeg');
+          res.setHeader('X-TTS-Cache', 'HIT_MP3');
+          return res.sendFile(mp3File);
         }
-      } catch (ttsErr) {
-        console.warn('[TTS Wolof Natif] Indisponible, repli neuronal :', ttsErr.message);
       }
     }
 
-    // 2. Moteur Neural TTS intégré (RAM 0ms -> Disque 2ms -> ElevenLabs -> Edge Neural Vivienne/Denise -> Google TTS MP3)
+    // 1. VOIE EXCLUSIVE WOLOF : Micro-service Wolof Natif (accent sénégalais GalsenAI Pocket-TTS 0.1B)
+    //    RÈGLE ABSOLUE : la voix française (DeniseNeural) ne doit JAMAIS lire du Wolof !
+    if (isWolof) {
+      const wolofTtsBase = process.env.WOLOF_TTS_URL || process.env.TTS_SERVER_URL || 'http://wolof-tts:5005';
+      for (let attempt = 1; attempt <= 2; attempt += 1) {
+        try {
+          const ttsRes = await fetch(`${wolofTtsBase.replace(/\/$/, '')}/tts?text=${encodeURIComponent(cleanText)}`, {
+            signal: AbortSignal.timeout(22000)
+          });
+          if (ttsRes.ok) {
+            const audioBuf = Buffer.from(await ttsRes.arrayBuffer());
+            const cType = ttsRes.headers.get('content-type') || 'audio/wav';
+            if (audioBuf.length > 500) {
+              try {
+                const h = crypto.createHash('md5').update(`wo_${cleanText.toLowerCase()}`).digest('hex');
+                fs.writeFileSync(path.join(ttsCacheDir, `${h}.wav`), audioBuf);
+              } catch { /* ignore */ }
+              res.setHeader('Content-Type', cType);
+              res.setHeader('Cache-Control', 'public, max-age=86400');
+              res.setHeader('X-TTS-Cache', ttsRes.headers.get('x-tts-cache') || 'WOLOF_POCKET_TTS_GALSENAI');
+              return res.send(audioBuf);
+            }
+          }
+          if (attempt === 1) await new Promise((r) => setTimeout(r, 400));
+        } catch (ttsErr) {
+          console.warn(`[TTS Wolof Natif] Tentative ${attempt}/2 échouée :`, ttsErr.message);
+        }
+      }
+      return res.status(503).json({ error: 'Voix Wolof sénégalaise momentanément occupée, réessayez.' });
+    }
+
+    // 2. VOIE EXCLUSIVE FRANÇAIS / ANGLAIS : Edge Neural Denise / Jenny (JAMAIS appelée pour du Wolof)
     const { synthesizeSpeech } = require('./neuralTts.js');
     const result = await synthesizeSpeech({ text: cleanText, langKey, cacheDir: ttsCacheDir });
     res.setHeader('Content-Type', result.contentType || 'audio/mpeg');

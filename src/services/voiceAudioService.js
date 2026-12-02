@@ -205,7 +205,7 @@ async function speakViaBackendTTS(text, provider, lang, seqId, onStart, onEnd) {
       };
 
       // Watchdog de DÉMARRAGE uniquement (jamais pendant la lecture)
-      const timeoutMs = (lang === 'wo' || lang === 'wolof') ? 9500 : 8000;
+      const timeoutMs = (lang === 'wo' || lang === 'wolof') ? 22000 : 8000;
       startWatchdog = setTimeout(() => {
         if (!started) finish(false);
       }, timeoutMs);
@@ -364,8 +364,13 @@ export async function speakCleanText(textToSpeak, lang = 'fr', onStart = null, o
     if (ok && thisSeq === currentSpeechSeq) return;
   }
 
-  // Repli navigateur ultime (uniquement si le serveur TTS est hors ligne)
+  // Repli navigateur STRICTEMENT réservé au Français/Anglais :
+  // INTERDIT en Wolof (la voix française du navigateur ne doit JAMAIS lire du Wolof !)
   if (thisSeq === currentSpeechSeq) {
+    if (isWolof) {
+      if (onEnd) onEnd();
+      return;
+    }
     speakViaBrowserFallback(cleanedText, lang, thisSeq, onStart, onEnd);
   }
 }

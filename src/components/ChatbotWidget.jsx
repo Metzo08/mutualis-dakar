@@ -257,9 +257,10 @@ export default function ChatbotWidget({ lang, setView }) {
       return;
     }
 
-    const isWolof = forcedLang
-      ? (forcedLang === 'wo' || forcedLang === 'wolof')
-      : (chatLang === 'wo' || isWolofText(cleanText));
+    // Séparation stricte des voix : si le texte contient du Wolof -> voix sénégalaise GalsenAI ;
+    // si le texte est en Français pur -> voix française DeniseNeural.
+    const textLooksWolof = isWolofText(cleanText);
+    const isWolof = textLooksWolof || (forcedLang ? (forcedLang === 'wo' || forcedLang === 'wolof') : chatLang === 'wo');
     const langParam = isWolof
       ? 'wolof'
       : (forcedLang === 'en' || (!forcedLang && chatLang === 'en'))
