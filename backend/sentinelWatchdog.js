@@ -440,7 +440,8 @@ class PlatformSentinel {
         options: {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ message: 'Quel est le tarif annuel ?', lang: 'fr' }),
+          // Sonde 0-token (horloge Dakar) : vérifie /api/chatbot + validation Zod sans brûler le quota Groq/Gemini
+          body: JSON.stringify({ message: 'Quelle heure est-il ?', lang: 'fr' }),
         },
       },
       {
@@ -449,7 +450,8 @@ class PlatformSentinel {
         options: {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ message: 'Nanga def Zahara ?', lang: 'wo' }),
+          // Sonde 0-token Wolof : évite les HTTP 429 en production
+          body: JSON.stringify({ message: 'Ban waxtu la ?', lang: 'wo' }),
         },
       },
     ];
