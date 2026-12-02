@@ -1698,7 +1698,13 @@ RÈGLES STRICTES :
       .replace(/\s{2,}/g, ' ')
       .trim();
 
-    // 1. Google Gemini 2.5 Flash (tier gratuit AI Studio : excellent en Wolof + Français)
+    // Helper d'URL Gemini : supporte automatiquement les nouvelles clés Vertex AI Express (AQ.*)
+    // et les clés classiques Google AI Studio (AIza*).
+    const buildGeminiUrl = (model, key) => String(key || '').trim().startsWith('AQ.')
+      ? `https://aiplatform.googleapis.com/v1/publishers/google/models/${model}:generateContent?key=${encodeURIComponent(key.trim())}`
+      : `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key.trim())}`;
+
+    // 1. Google Gemini 2.5 Flash (tier gratuit AI Studio / Vertex Express : excellent en Wolof + Français)
     if (process.env.GEMINI_API_KEY) {
       try {
         const gStarted = Date.now();
@@ -1707,7 +1713,7 @@ RÈGLES STRICTES :
           role: h.sender === 'user' ? 'user' : 'model',
           parts: [{ text: h.text || '' }]
         }));
-        const gemRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${geminiModel}:generateContent?key=${process.env.GEMINI_API_KEY}`, {
+        const gemRes = await fetch(buildGeminiUrl(geminiModel, process.env.GEMINI_API_KEY), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -1834,7 +1840,10 @@ Réponds STRICTEMENT en JSON valide (sans bloc markdown) avec 3 champs :
 {"transcript":"ce que l'utilisateur a dit exactement","replyLang":"wo|fr|en","response":"ta réponse directe, naturelle et chaleureuse en 2 phrases courtes (en vrai Wolof de Dakar si l'utilisateur parle Wolof, en Français s'il parle Français), sans répéter l'historique, sans emoji"}
 Si l'audio est vide, inaudible ou juste du bruit ambiant, renvoie {"silentRetry":true}.`;
 
-        const gemRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${geminiModel}:generateContent?key=${process.env.GEMINI_API_KEY}`, {
+        const gemAudioUrl = String(process.env.GEMINI_API_KEY || '').trim().startsWith('AQ.')
+          ? `https://aiplatform.googleapis.com/v1/publishers/google/models/${geminiModel}:generateContent?key=${encodeURIComponent(process.env.GEMINI_API_KEY.trim())}`
+          : `https://generativelanguage.googleapis.com/v1beta/models/${geminiModel}:generateContent?key=${encodeURIComponent(process.env.GEMINI_API_KEY.trim())}`;
+        const gemRes = await fetch(gemAudioUrl, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
