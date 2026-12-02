@@ -2049,23 +2049,30 @@ async function handleTtsRequest(req, res) {
       }
     }
 
-    // 1. Serveur Oolel / Pocket-TTS externe optionnel (UNIQUEMENT si TTS_SERVER_URL est configuré)
-    if (process.env.TTS_SERVER_URL) {
+    // 1. Micro-service Wolof Natif (accent sénégalais GalsenAI Pocket-TTS 0.1B sur CPU — ~250-500ms)
+    const wolofTtsBase = process.env.WOLOF_TTS_URL || process.env.TTS_SERVER_URL || '';
+    if (isWolof && wolofTtsBase) {
       try {
-        const ttsRes = await fetch(`${process.env.TTS_SERVER_URL.replace(/\/$/, '')}/tts?text=${encodeURIComponent(cleanText)}&lang=${langKey}&rate=-2%`, {
-          signal: AbortSignal.timeout(isWolof ? 8000 : 5000)
+        const ttsRes = await fetch(`${wolofTtsBase.replace(/\/$/, '')}/tts?text=${encodeURIComponent(cleanText)}`, {
+          signal: AbortSignal.timeout(12000)
         });
         if (ttsRes.ok) {
           const audioBuf = Buffer.from(await ttsRes.arrayBuffer());
           const cType = ttsRes.headers.get('content-type') || 'audio/wav';
           if (audioBuf.length > 500) {
+            // Persister sur disque pour un rendu 0 ms à tous les appels suivants
+            try {
+              const h = crypto.createHash('md5').update(`wo_${cleanText.toLowerCase()}`).digest('hex');
+              fs.writeFileSync(path.join(ttsCacheDir, `${h}.wav`), audioBuf);
+            } catch { /* ignore */ }
             res.setHeader('Content-Type', cType);
-            res.setHeader('X-TTS-Cache', ttsRes.headers.get('x-tts-cache') || 'EXTERNAL_NEURAL');
+            res.setHeader('Cache-Control', 'public, max-age=86400');
+            res.setHeader('X-TTS-Cache', ttsRes.headers.get('x-tts-cache') || 'WOLOF_POCKET_TTS_GALSENAI');
             return res.send(audioBuf);
           }
         }
       } catch (ttsErr) {
-        console.warn('[TTS Request] Serveur externe ignoré :', ttsErr.message);
+        console.warn('[TTS Wolof Natif] Indisponible, repli neuronal :', ttsErr.message);
       }
     }
 

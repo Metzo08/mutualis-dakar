@@ -1,0 +1,163 @@
+"""
+SenMutuelles — Micro-service TTS Wolof Natif (Accent Sénégalais de Dakar)
+Modèle : abdazizsall/wolof-pocket-tts (Kyutai Pocket-TTS 0.1B entraîné sur galsenai/wolof_tts + google/WaxalNLP)
+Voix   : Voice 1 (galsenai, female) — 100 % voix féminine sénégalaise native, 6x temps réel sur CPU.
+"""
+import asyncio
+import hashlib
+import io
+import os
+import re
+import sys
+import threading
+import time
+from collections import OrderedDict
+
+import numpy as np
+import soundfile as sf
+import torch
+from aiohttp import web
+from huggingface_hub import snapshot_download
+
+REPO = os.environ.get("WOLOF_TTS_REPO", "abdazizsall/wolof-pocket-tts")
+REVISION = os.environ.get("WOLOF_TTS_REVISION", "ad1de52ff6321c119d9160c738c41ddc32c1aac2")
+VOICE_FILE = os.environ.get("WOLOF_VOICE_FILE", "voices/galsenai_female.wav")
+MODEL_DIR = os.environ.get("WOLOF_MODEL_DIR", "/app/model")
+PORT = int(os.environ.get("PORT", "5005"))
+MAX_CHARS = 480
+MAX_RAM_CACHE = 200
+
+_lock = threading.Lock()
+_speak_mod = None
+_model = None
+_voice_state = None
+_ready = False
+_load_error = None
+_ram_cache: OrderedDict[str, bytes] = OrderedDict()
+
+
+def _clean_for_wolof(text: str) -> str:
+    txt = str(text or "")
+    # Retirer emojis et markdown
+    txt = re.sub(r"[\U00010000-\U0010ffff]", "", txt)
+    txt = re.sub(r"[*_#`~|]", " ", txt)
+    txt = re.sub(r"\bFCFA\b", "faràn seefa", txt, flags=re.IGNORECASE)
+    txt = re.sub(r"\bUNAMUSC\b", "Unamusk", txt, flags=re.IGNORECASE)
+    txt = re.sub(r"\bCSU\b", "C S U", txt)
+    txt = re.sub(r"\s+", " ", txt).strip()
+    if len(txt) > MAX_CHARS:
+        cut = max(txt[:MAX_CHARS].rfind(". "), txt[:MAX_CHARS].rfind("! "), txt[:MAX_CHARS].rfind("? "))
+        txt = txt[: cut + 1] if cut > 120 else txt[:MAX_CHARS]
+    return txt
+
+
+def _load_model():
+    global _speak_mod, _model, _voice_state, _ready, _load_error
+    try:
+        t0 = time.perf_counter()
+        torch.set_num_threads(min(4, os.cpu_count() or 4))
+        hf_token = os.environ.get("HF_TOKEN") or os.environ.get("HUGGINGFACE_API_KEY") or None
+        print(f"[wolof-tts] Téléchargement/vérification {REPO} ({REVISION[:8]})...", flush=True)
+        os.makedirs(MODEL_DIR, exist_ok=True)
+        model_dir = snapshot_download(
+            REPO,
+            revision=REVISION,
+            token=hf_token,
+            local_dir=MODEL_DIR,
+        )
+        if model_dir not in sys.path:
+            sys.path.insert(0, model_dir)
+        import speak  # type: ignore
+
+        mdl = speak.load()
+        voice_path = os.path.join(model_dir, VOICE_FILE)
+        state = mdl.get_state_for_audio_prompt(voice_path)
+
+        _speak_mod = speak
+        _model = mdl
+        _voice_state = state
+        _ready = True
+        _load_error = None
+        print(f"[wolof-tts] Prêt en {time.perf_counter() - t0:.1f}s (voix={VOICE_FILE}, sr={mdl.sample_rate})", flush=True)
+    except Exception as exc:
+        _load_error = str(exc)
+        print(f"[wolof-tts] ERREUR chargement modèle : {exc}", flush=True)
+
+
+def _synthesize_sync(raw_text: str) -> tuple[bytes, float, str]:
+    clean = _clean_for_wolof(raw_text)
+    if not clean:
+        raise ValueError("Texte vide")
+
+    key = hashlib.md5(clean.lower().encode("utf-8")).hexdigest()
+    cached = _ram_cache.get(key)
+    if cached is not None:
+        _ram_cache.move_to_end(key)
+        return cached, 0.0, "HIT_WOLOF_RAM_0MS"
+
+    with _lock:
+        prepared = _speak_mod.prepare(clean)
+        t0 = time.perf_counter()
+        audio = _model.generate_audio(_voice_state, prepared).squeeze(0).float().numpy()
+        elapsed_ms = (time.perf_counter() - t0) * 1000.0
+        audio = np.clip(audio, -1.0, 1.0)
+        buf = io.BytesIO()
+        sf.write(buf, audio, _model.sample_rate, format="WAV", subtype="PCM_16")
+        wav_bytes = buf.getvalue()
+
+    _ram_cache[key] = wav_bytes
+    if len(_ram_cache) > MAX_RAM_CACHE:
+        _ram_cache.popitem(last=False)
+
+    return wav_bytes, elapsed_ms, "WOLOF_POCKET_TTS_GALSENAI"
+
+
+async def handle_health(request):
+    if _ready:
+        return web.json_response({"ok": True, "ready": True, "repo": REPO, "voice": VOICE_FILE})
+    return web.json_response({"ok": False, "ready": False, "error": _load_error or "loading"}, status=503)
+
+
+async def handle_tts(request):
+    if not _ready:
+        return web.json_response({"error": _load_error or "Modèle Wolof en cours de chargement"}, status=503)
+
+    text = request.query.get("text", "")
+    if not text and request.can_read_body:
+        try:
+            body = await request.json()
+            text = body.get("text", "")
+        except Exception:
+            text = ""
+
+    if not text or not str(text).strip():
+        return web.json_response({"error": "Paramètre text requis"}, status=400)
+
+    try:
+        wav_bytes, ms, cache_hdr = await asyncio.to_thread(_synthesize_sync, text)
+        print(f"[wolof-tts] {cache_hdr} {ms:.0f}ms ({len(wav_bytes)} B) -> {text[:60]!r}", flush=True)
+        return web.Response(
+            body=wav_bytes,
+            content_type="audio/wav",
+            headers={
+                "X-TTS-Cache": cache_hdr,
+                "Cache-Control": "public, max-age=86400",
+            },
+        )
+    except Exception as exc:
+        print(f"[wolof-tts] Erreur synthèse : {exc}", flush=True)
+        return web.json_response({"error": str(exc)}, status=500)
+
+
+def main():
+    threading.Thread(target=_load_model, daemon=True).start()
+    app = web.Application()
+    app.router.add_get("/health", handle_health)
+    app.router.add_get("/tts", handle_tts)
+    app.router.add_post("/tts", handle_tts)
+    print(f"[wolof-tts] Serveur démarré sur 0.0.0.0:{PORT}", flush=True)
+    web.run_app(app, host="0.0.0.0", port=PORT, print=None)
+
+
+if __name__ == "__main__":
+    main()

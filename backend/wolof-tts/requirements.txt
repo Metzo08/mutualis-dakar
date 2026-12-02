@@ -1,0 +1,6 @@
+pocket-tts==4.0.1
+soundfile
+pyyaml
+numpy
+huggingface_hub
+aiohttp

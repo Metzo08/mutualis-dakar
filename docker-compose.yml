@@ -68,6 +68,8 @@ x-backend: &backend
     TURN_STATIC_AUTH_SECRET: ${TURN_STATIC_AUTH_SECRET:?TURN_STATIC_AUTH_SECRET est obligatoire — identique côté coturn}
     TURN_REALM: ${TURN_REALM:-senmutuelles.sn}
     TURN_PUBLIC_URL: ${TURN_PUBLIC_URL:-}
+    # Micro-service TTS Wolof natif (accent sénégalais GalsenAI / Pocket-TTS 0.1B sur CPU)
+    WOLOF_TTS_URL: http://wolof-tts:5005
   # `depends_on` attend la SANTÉ du conteneur, pas son démarrage. La sonde
   # `health/ready` prend le relais : c'est elle qui décide si l'on peut
   # envoyer du trafic. Sans elle, le répartiteur viserait une instance dont
@@ -287,6 +289,23 @@ services:
       <<: *backend-env
       INSTANCE_ID: backend-3
 
+  # ── Wolof Native TTS (accent sénégalais GalsenAI — Pocket-TTS 0.1B CPU) ──
+  wolof-tts:
+    build:
+      context: ./backend/wolof-tts
+      dockerfile: Dockerfile
+    image: mutualis-wolof-tts:latest
+    restart: unless-stopped
+    env_file:
+      - backend/.env
+    environment:
+      PORT: "5005"
+      WOLOF_MODEL_DIR: /app/model
+      WOLOF_VOICE_FILE: voices/galsenai_female.wav
+    volumes:
+      - wolof_model_cache:/app/model
+    networks: [privnet]
+
   # ── Nginx : point d'entrée unique ──────────────────────────────────────────
   nginx:
     image: nginx:1.27-alpine
@@ -360,3 +379,4 @@ volumes:
   minio_data:
   certbot_conf:
   certbot_www:
+  wolof_model_cache:
