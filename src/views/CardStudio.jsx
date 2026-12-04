@@ -666,6 +666,7 @@ const [printLotConfirmed, setPrintLotConfirmed] = useState(false);
   // permet de retrouver d'un coup d'œil les cartes d'une même campagne
   // d'enrôlement, et de n'agir que sur elle.
   const [lotFilter, setLotFilter] = useState('ALL');
+  const [memberSearch, setMemberSearch] = useState('');
 
   // Lots connus (libellés de provenance), rafraîchis depuis la base : sans
   // eux, deux lots ne se distinguaient que par leur numéro.
@@ -883,10 +884,36 @@ const [printLotConfirmed, setPrintLotConfirmed] = useState(false);
     const attachedMinorIds = collectAttachedMinorIds(members);
     if (attachedMinorIds.size === 0) return memberOptions;
     return memberOptions.filter((m) =>
-      m.id === selectedMemberId
+      String(m.id) === String(selectedMemberId)
       || (!attachedMinorIds.has(m.id) && !attachedMinorIds.has(String(m.cmuNumber || '').toUpperCase()))
     );
   }, [memberOptions, members, selectedMemberId]);
+
+  const visibleSelectableMembers = useMemo(() => {
+    const q = (memberSearch || '').trim().toLowerCase();
+    if (!q) return selectableMembers;
+    return selectableMembers.filter((m) =>
+      `${m.firstName || ''} ${m.lastName || ''} ${m.cmuNumber || ''} ${m.birthDate || ''} ${m.phone || ''}`
+        .toLowerCase()
+        .includes(q)
+    );
+  }, [selectableMembers, memberSearch]);
+
+  // Synchronisation stricte : dès que le lot ou la recherche change et que la
+  // fiche courante n'appartient plus aux options affichées, on bascule
+  // automatiquement sur la 1re fiche visible afin que le <select>, le bloc
+  // « Sélectionner la carte individuelle à générer » et l'aperçu Recto/Verso
+  // affichent TOUJOURS exactement le même bénéficiaire.
+  useEffect(() => {
+    if (visibleSelectableMembers.length === 0) return;
+    const stillVisible = visibleSelectableMembers.some(
+      (m) => String(m.id) === String(selectedMemberId)
+    );
+    if (!stillVisible) {
+      setSelectedMemberId(visibleSelectableMembers[0].id);
+      setSelectedCardType('PRINCIPAL');
+    }
+  }, [lotFilter, visibleSelectableMembers, selectedMemberId]);
 
   // Fiches affichées dans le panneau de suppression multiple : on ne propose
   // QUE les fiches du lot sélectionné, pour qu'une suppression de masse ne
@@ -1307,7 +1334,18 @@ const [printLotConfirmed, setPrintLotConfirmed] = useState(false);
   const EMPTY_MEMBER = useMemo(() => ({
     id: '', cmuNumber: '', firstName: '', lastName: '', dependents: [], mergedCodes: []
   }), []);
-  const currentMember = members.find(m => m.id === selectedMemberId) || members[0] || EMPTY_MEMBER;
+  const currentMember = useMemo(() => {
+    const targetId = String(selectedMemberId ?? '');
+    return (
+      visibleSelectableMembers.find((m) => String(m.id) === targetId)
+      || selectableMembers.find((m) => String(m.id) === targetId)
+      || (lotFilter === 'ALL' ? members.find((m) => String(m.id) === targetId) : null)
+      || visibleSelectableMembers[0]
+      || selectableMembers[0]
+      || members[0]
+      || EMPTY_MEMBER
+    );
+  }, [visibleSelectableMembers, selectableMembers, members, selectedMemberId, lotFilter, EMPTY_MEMBER]);
 
   // Sélection automatique d'un nouveau membre généré depuis l'Adhésion en ligne
   useEffect(() => {
@@ -1412,7 +1450,7 @@ const [printLotConfirmed, setPrintLotConfirmed] = useState(false);
   // Synchroniser le formulaire d'édition
   useEffect(() => {
     setEditForm({ ...currentMember });
-  }, [selectedMemberId]);
+  }, [selectedMemberId, currentMember]);
 
   // Si une personne à charge majeure est sélectionnée
   const isMajorDependentSelected = selectedCardType.startsWith('MAJOR_');
@@ -3385,22 +3423,47 @@ const safeProgram = CARD_PROGRAMS[nextProgram] ? nextProgram : 'CLASSIC';
 
             <div className="studio-form-group mb-4">
               <label className="form-label text-sub fw-extrabold" style={{ fontSize: '0.9rem' }}>
-                <ProIcon name="landmark" /> Sélectionner l'adhérent MSD Dakar ({selectableMembers.length} dossier(s){lotFilter === 'ALL' ? '' : ` du lot ${lotFilter}`}) :
+                <ProIcon name="landmark" /> Sélectionner l'adhérent MSD Dakar ({visibleSelectableMembers.length}/{selectableMembers.length} dossier(s){lotFilter === 'ALL' ? '' : ` du lot ${lotFilter}`}) :
               </label>
+              <div className="d-flex gap-2 mb-2">
+                <input
+                  type="text"
+                  className="form-control py-2 px-3"
+                  style={{ background: 'var(--bg-card-subtle)', color: 'var(--text-main)', border: '1.5px solid var(--border-color)', borderRadius: '12px', fontSize: '0.88rem' }}
+                  placeholder="Rechercher par prénom, nom, code CMU ou date de naissance..."
+                  value={memberSearch}
+                  onChange={(e) => setMemberSearch(e.target.value)}
+                />
+                {memberSearch && (
+                  <button
+                    type="button"
+                    className="btn btn-sm fw-bold px-3"
+                    style={{ borderRadius: '12px', background: '#475569', color: '#fff', border: 'none' }}
+                    onClick={() => setMemberSearch('')}
+                  >
+                    Effacer
+                  </button>
+                )}
+              </div>
               <select
                 className="form-select py-3 px-3.5 fw-extrabold"
                 style={{ background: 'var(--bg-card-subtle)', color: 'var(--text-main)', border: '1.5px solid var(--border-color)', borderRadius: '16px', fontSize: '0.95rem', minHeight: '52px' }}
-                value={selectedMemberId}
+                value={currentMember?.id || ''}
                 onChange={(e) => {
-                  setSelectedMemberId(e.target.value);
+                  const chosen = visibleSelectableMembers.find((m) => String(m.id) === String(e.target.value));
+                  setSelectedMemberId(chosen ? chosen.id : e.target.value);
                   setSelectedCardType('PRINCIPAL');
                 }}
               >
-                {selectableMembers.map(m => (
-                  <option key={m.id} value={m.id}>
-                    {m.lotCode ? `[${m.lotCode}] ` : ''}{m.firstName} {m.lastName} ({m.cmuNumber}) — {m.mutuelleOrigine}
-                  </option>
-                ))}
+                {visibleSelectableMembers.length === 0 ? (
+                  <option value="">Aucun adhérent trouvé pour « {memberSearch} »</option>
+                ) : (
+                  visibleSelectableMembers.map(m => (
+                    <option key={m.id} value={m.id}>
+                      {m.lotCode ? `[${m.lotCode}] ` : ''}{m.firstName} {m.lastName}{m.birthDate ? ` · né(e) ${m.birthDate}` : ''} ({m.cmuNumber}) — {m.mutuelleOrigine}
+                    </option>
+                  ))
+                )}
               </select>
             </div>
 
