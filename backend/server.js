@@ -3258,7 +3258,7 @@ app.use(extendedRoutes);
 // retombait silencieusement sur localStorage (dossiers jamais en base,
 // vérification QR impossible depuis un autre appareil). Montage /api CIBLÉ
 // sur ces seuls préfixes pour ne masquer aucune autre route /api existante.
-const EXTENDED_API_PREFIX = /^\/(guarantees|purchase-orders|verify-document|whatsapp|storage|documents)(\/|$)/;
+const EXTENDED_API_PREFIX = /^\/(guarantees|purchase-orders|verify-document|whatsapp|storage|documents|telemedicine|appointments|medical-profile|institutions)(\/|$)/;
 app.use('/api', (req, res, next) => (EXTENDED_API_PREFIX.test(req.path) ? extendedRoutes(req, res, next) : next()));
 
 // Routers historiques : chemins COMPLETS (`/api/…`), montés tels quels.

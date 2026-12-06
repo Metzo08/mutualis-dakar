@@ -142,14 +142,18 @@ async function main() {
   }
 
   // ── 2. SIMULATION SCAN QR SUR 100% DES ASSURÉS ────────────────────────────
-  const batchSize = REMOTE_URL ? 12 : 40;
+  const batchSize = REMOTE_URL ? 4 : 40;
   for (let i = 0; i < beneficiaries.length; i += batchSize) {
     const slice = beneficiaries.slice(i, i + batchSize);
     await Promise.all(
       slice.map(async (b) => {
         const expectedCode = String(b.cmu_number || '').trim().toUpperCase();
         if (!expectedCode) return;
-        const r = await safeFetch(`${baseUrl}/api/cmu-card/${encodeURIComponent(expectedCode)}`);
+        let r = await safeFetch(`${baseUrl}/api/cmu-card/${encodeURIComponent(expectedCode)}`);
+        if (r.status === 503 || r.status === 429) {
+          await new Promise((res) => setTimeout(res, 600));
+          r = await safeFetch(`${baseUrl}/api/cmu-card/${encodeURIComponent(expectedCode)}`);
+        }
         const data = r.json || {};
         const returnedCode = String(data.cmuNumber || '').trim().toUpperCase();
         const returnedId = Number(data.id);
@@ -172,6 +176,9 @@ async function main() {
         report.summary.scansPassed++;
       })
     );
+    if (REMOTE_URL) {
+      await new Promise((res) => setTimeout(res, 120));
+    }
   }
 
   // ── 3. TEST ANTI-SUBSTITUTION (.99 INEXISTANT NE DOIT JAMAIS RETOURNER .0) ─
