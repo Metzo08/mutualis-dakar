@@ -478,7 +478,7 @@ router.post('/api/cmu-card/:cmuNumber/unlock', async (req, res) => {
 
     let b = null;
     try {
-      const bRes = await query(
+      let bRes = await query(
         `SELECT *
          FROM beneficiaries
          WHERE UPPER(TRIM(cmu_number)) = $1
@@ -492,6 +492,19 @@ router.post('/api/cmu-card/:cmuNumber/unlock', async (req, res) => {
          LIMIT 1`,
         [upperCode, normCode, bareWithZero]
       );
+      if (bRes.rows.length === 0) {
+        try {
+          bRes = await query(
+            `SELECT b.*
+             FROM beneficiaries b
+             JOIN beneficiary_code_aliases a
+               ON UPPER(TRIM(b.cmu_number)) = UPPER(TRIM(a.canonical_code))
+             WHERE UPPER(TRIM(a.alias_code)) = $1
+             LIMIT 1`,
+            [upperCode]
+          );
+        } catch { /* table beneficiary_code_aliases absente : ignorer */ }
+      }
       if (bRes.rows.length > 0) b = bRes.rows[0];
     } catch (dbErr) {
       console.warn('[cmu-card/unlock] Fallback store :', dbErr.message);
@@ -686,7 +699,7 @@ router.post('/api/cmu-card/:cmuNumber/set-pin', async (req, res) => {
       return res.status(400).json({ ok: false, error: 'Le nouveau mot de passe / code PIN doit contenir entre 4 et 64 caractères.' });
     }
 
-    const bRes = await query(
+    let bRes = await query(
       `SELECT *
        FROM beneficiaries
        WHERE UPPER(TRIM(cmu_number)) = $1
@@ -700,6 +713,20 @@ router.post('/api/cmu-card/:cmuNumber/set-pin', async (req, res) => {
        LIMIT 1`,
       [upperCode, normCode, bareWithZero]
     );
+
+    if (bRes.rows.length === 0) {
+      try {
+        bRes = await query(
+          `SELECT b.*
+           FROM beneficiaries b
+           JOIN beneficiary_code_aliases a
+             ON UPPER(TRIM(b.cmu_number)) = UPPER(TRIM(a.canonical_code))
+           WHERE UPPER(TRIM(a.alias_code)) = $1
+           LIMIT 1`,
+          [upperCode]
+        );
+      } catch { /* table beneficiary_code_aliases absente : ignorer */ }
+    }
 
     if (bRes.rows.length === 0) {
       return res.status(404).json({ ok: false, error: 'Carte assuré introuvable.' });

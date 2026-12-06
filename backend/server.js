@@ -403,7 +403,7 @@ app.post('/api/auth/citizen/login', validate(citizenLoginSchema), async (req, re
     const localDigits = digitsOnly.length > 9 && digitsOnly.startsWith('221') ? digitsOnly.slice(3) : digitsOnly;
     const upperCode = rawIdentifier.toUpperCase();
 
-    const userRes = await query(
+    let userRes = await query(
       `SELECT * FROM beneficiaries
        WHERE UPPER(TRIM(COALESCE(cmu_number, ''))) = $3
           OR REGEXP_REPLACE(COALESCE(phone, ''), '[^0-9]', '', 'g') = $1
@@ -415,6 +415,20 @@ app.post('/api/auth/citizen/login', validate(citizenLoginSchema), async (req, re
        LIMIT 1`,
       [digitsOnly || '__none__', localDigits || '__none__', upperCode]
     );
+
+    if (userRes.rows.length === 0 && upperCode) {
+      try {
+        userRes = await query(
+          `SELECT b.*
+           FROM beneficiaries b
+           JOIN beneficiary_code_aliases a
+             ON UPPER(TRIM(b.cmu_number)) = UPPER(TRIM(a.canonical_code))
+           WHERE UPPER(TRIM(a.alias_code)) = $1
+           LIMIT 1`,
+          [upperCode]
+        );
+      } catch { /* table beneficiary_code_aliases absente : ignorer */ }
+    }
 
     if (userRes.rows.length === 0) {
       return res.status(404).json({ error: 'Aucun assuré trouvé avec ce numéro ou code carte CSU.' });

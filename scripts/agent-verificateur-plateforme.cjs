@@ -47,7 +47,7 @@ async function safeFetch(url, options = {}, timeoutMs = 15000) {
     } catch {
       json = null;
     }
-    return { ok: res.ok, status: res.status, ms, text, json };
+    return { ok: res.ok, status: res.status, ms, text, json, headers: res.headers };
   } catch (err) {
     return { ok: false, status: 0, ms: Date.now() - started, error: err.message, text: '', json: null };
   } finally {
@@ -70,6 +70,8 @@ async function main() {
       functionalChecksFailed: 0,
       rbacPassed: 0,
       rbacFailed: 0,
+      owaspHeadersPassed: 0,
+      owaspHeadersFailed: 0,
       duplicatePhotoGroups: 0,
       missingPhotos: 0,
       missingPhones: 0,
@@ -77,6 +79,7 @@ async function main() {
     },
     moduleChecks: [],
     rbacChecks: [],
+    owaspChecks: [],
     criticalFailures: [],
     warnings: [],
   };
@@ -327,6 +330,27 @@ async function main() {
         report.criticalFailures.push(`RBAC_EXPOSURE: ${ep.label} accessible en anonyme (HTTP ${r.status}) !`);
       }
     }
+
+    // Audit défensif OWASP des en-têtes HTTP de sécurité (non destructif)
+    const rSec = await safeFetch(`${baseUrl}/api/health`);
+    const hdrs = rSec.headers;
+    if (hdrs) {
+      const checks = [
+        { name: 'X-Content-Type-Options: nosniff', ok: String(hdrs.get('x-content-type-options') || '').toLowerCase() === 'nosniff', val: hdrs.get('x-content-type-options') || 'ABSENT' },
+        { name: 'Strict-Transport-Security (HSTS)', ok: Boolean(hdrs.get('strict-transport-security')), val: hdrs.get('strict-transport-security') || 'ABSENT' },
+        { name: 'X-Frame-Options ou CSP frame-ancestors', ok: Boolean(hdrs.get('x-frame-options')) || String(hdrs.get('content-security-policy') || '').includes('frame-ancestors'), val: hdrs.get('x-frame-options') || 'CSP' },
+        { name: 'Content-Security-Policy (CSP)', ok: Boolean(hdrs.get('content-security-policy')), val: hdrs.get('content-security-policy') ? 'PRÉSENT' : 'ABSENT' },
+        { name: 'Absence de fuite X-Powered-By', ok: !hdrs.get('x-powered-by'), val: hdrs.get('x-powered-by') || 'MASQUÉ (OK)' },
+      ];
+      for (const c of checks) {
+        report.owaspChecks.push({ check: c.name, value: c.val, result: c.ok ? 'PASS' : 'WARN' });
+        if (c.ok) report.summary.owaspHeadersPassed++;
+        else {
+          report.summary.owaspHeadersFailed++;
+          report.warnings.push(`OWASP_HEADER: ${c.name} -> ${c.val}`);
+        }
+      }
+    }
   }
 
   if (tempServer) {
@@ -370,6 +394,15 @@ async function main() {
           `| Route / Parcours | HTTP Anonyme | Statut |`,
           `|---|---|---|`,
           ...report.rbacChecks.map((c) => `| ${c.test} | ${c.status} | **${c.result}** |`),
+          '',
+        ]
+      : []),
+    ...(report.owaspChecks.length
+      ? [
+          `## Audit Défensif En-têtes OWASP (${report.owaspChecks.length})`,
+          `| Contrôle OWASP | Valeur | Statut |`,
+          `|---|---|---|`,
+          ...report.owaspChecks.map((c) => `| ${c.check} | \`${c.value}\` | **${c.result}** |`),
           '',
         ]
       : []),
