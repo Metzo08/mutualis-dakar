@@ -3263,6 +3263,9 @@ app.get('/health/ready', async (req, res) => {
   });
 });
 
+// Passerelle Meta WhatsApp Business Cloud API — Équipe Ngone Cissé (+221 77 602 67 83)
+app.use(require('./whatsappNgoneBridge'));
+
 // Le CENTRE DE SÉCURITÉ ÉTENDU (Module 4) est monté plus haut, sous /api —
 // voir « MODULES 2, 3 ET 4 » — pour passer avant les routes génériques.
 app.use(extendedRoutes);
