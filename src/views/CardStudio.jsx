@@ -1460,7 +1460,7 @@ const [printLotConfirmed, setPrintLotConfirmed] = useState(false);
   // Obtenir l'Union Départementale courante
   const currentUnion = resolveUnion(editForm.departmentUnionId || currentMember.departmentUnionId);
 
-  const getValidPhone = (primaryPhone, secondaryPhone, defaultFallback = '77 631 71 73') => {
+  const getValidPhone = (primaryPhone, secondaryPhone, defaultFallback = 'Non renseigné') => {
     const isInvalid = (val) => !val || String(val).trim() === '' || String(val).trim() === '—' || String(val).trim() === '-';
     if (!isInvalid(primaryPhone)) return String(primaryPhone).trim();
     if (!isInvalid(secondaryPhone)) return String(secondaryPhone).trim();
@@ -1471,7 +1471,7 @@ const [printLotConfirmed, setPrintLotConfirmed] = useState(false);
   // devient « 77 641 52 95 / 76 271 76 77 » — permet le retour à la ligne et
   // évite tout chevauchement avec le pied de carte.
   const formatPhoneCard = (raw) => {
-    const valid = getValidPhone(raw, currentMember?.phone, '77 631 71 73');
+    const valid = getValidPhone(raw, currentMember?.phone, 'Non renseigné');
     const parts = String(valid).split(/[\/;,]+/).map(p => p.trim()).filter(Boolean);
     return parts.map(p => {
       const d = p.replace(/\D/g, '');
@@ -1649,7 +1649,7 @@ const safeProgram = CARD_PROGRAMS[nextProgram] ? nextProgram : 'CLASSIC';
     sponsorLogo: effectiveSponsorLogo,
     tuteurName,
     tuteurPhone,
-    phone: getValidPhone(editForm.phone, currentMember.phone, '77 631 71 73'),
+    phone: getValidPhone(editForm.phone, currentMember.phone, 'Non renseigné'),
     package: editForm.package || currentMember.package,
     cardTypeLabel: editForm.cardTypeLabel || currentMember.cardTypeLabel,
     photoUrl: editForm.photoUrl || currentMember.photoUrl,

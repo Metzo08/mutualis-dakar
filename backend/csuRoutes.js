@@ -292,9 +292,11 @@ router.get('/api/cmu-card/:cmuNumber', async (req, res) => {
     const cleanCode = rawParam.split('?')[0].trim();
     const upperCode = cleanCode.toUpperCase();
     const normCode = upperCode.replace(/[^A-Z0-9]/g, '');
-    // Base sans suffixe (.0, .1, .11, .M1...) pour tolérer les variantes de code ou un ayant droit
-    const baseCode = upperCode.replace(/\.(0|M\d+|\d+)$/i, '');
-    const normBase = baseCode.replace(/[^A-Z0-9]/g, '');
+    // SÉCURITÉ CRITIQUE : Si le code comporte un suffixe individuel (.0, .1, .4, .M1...),
+    // on n'autorise JAMAIS de repli vers le chef de ménage (.0). Un ayant droit ne doit
+    // accéder qu'à SA propre carte et jamais à celle d'un autre bénéficiaire.
+    const hasExplicitSuffix = /\.(0|M\d+|\d+)$/i.test(upperCode);
+    const bareWithZero = hasExplicitSuffix ? '__NO_FALLBACK__' : `${upperCode}.0`;
 
     let b = null;
     let familyRows = [];
@@ -309,10 +311,14 @@ router.get('/api/cmu-card/:cmuNumber', async (req, res) => {
          FROM beneficiaries
          WHERE UPPER(TRIM(cmu_number)) = $1
             OR REGEXP_REPLACE(UPPER(COALESCE(cmu_number, '')), '[^A-Z0-9]', '', 'g') = $2
-            OR REGEXP_REPLACE(UPPER(COALESCE(cmu_number, '')), '[^A-Z0-9]', '', 'g') = $3
-            OR UPPER(TRIM(cmu_number)) = $4
+            OR UPPER(TRIM(cmu_number)) = $3
+         ORDER BY CASE
+           WHEN UPPER(TRIM(cmu_number)) = $1 THEN 0
+           WHEN REGEXP_REPLACE(UPPER(COALESCE(cmu_number, '')), '[^A-Z0-9]', '', 'g') = $2 THEN 1
+           ELSE 2
+         END ASC
          LIMIT 1`,
-        [upperCode, normCode, normBase, `${baseCode}.0`]
+        [upperCode, normCode, bareWithZero]
       );
       if (bRes.rows.length === 0) {
         // Recherche optionnelle par table d'alias (si migrée)
@@ -356,7 +362,7 @@ router.get('/api/cmu-card/:cmuNumber', async (req, res) => {
           const candidates = [item.cmu_number, item.cmuNumber, item.numero_adherent, item.source_code, item.id]
             .filter(Boolean)
             .map((v) => String(v).trim().toUpperCase());
-          return candidates.some((c) => c === upperCode || c === `${baseCode}.0` || c.replace(/[^A-Z0-9]/g, '') === normCode || c.replace(/[^A-Z0-9]/g, '') === normBase);
+          return candidates.some((c) => c === upperCode || c === bareWithZero || c.replace(/[^A-Z0-9]/g, '') === normCode);
         });
         if (match) {
           b = match;
@@ -462,8 +468,8 @@ router.post('/api/cmu-card/:cmuNumber/unlock', async (req, res) => {
     const cleanCode = rawParam.split('?')[0].trim();
     const upperCode = cleanCode.toUpperCase();
     const normCode = upperCode.replace(/[^A-Z0-9]/g, '');
-    const baseCode = upperCode.replace(/\.(0|M\d+|\d+)$/i, '');
-    const normBase = baseCode.replace(/[^A-Z0-9]/g, '');
+    const hasExplicitSuffix = /\.(0|M\d+|\d+)$/i.test(upperCode);
+    const bareWithZero = hasExplicitSuffix ? '__NO_FALLBACK__' : `${upperCode}.0`;
 
     const accessCode = String((req.body && (req.body.accessCode || req.body.pinCode || req.body.code)) || '').trim();
     if (!accessCode || accessCode.length < 4) {
@@ -477,10 +483,14 @@ router.post('/api/cmu-card/:cmuNumber/unlock', async (req, res) => {
          FROM beneficiaries
          WHERE UPPER(TRIM(cmu_number)) = $1
             OR REGEXP_REPLACE(UPPER(COALESCE(cmu_number, '')), '[^A-Z0-9]', '', 'g') = $2
-            OR REGEXP_REPLACE(UPPER(COALESCE(cmu_number, '')), '[^A-Z0-9]', '', 'g') = $3
-            OR UPPER(TRIM(cmu_number)) = $4
+            OR UPPER(TRIM(cmu_number)) = $3
+         ORDER BY CASE
+           WHEN UPPER(TRIM(cmu_number)) = $1 THEN 0
+           WHEN REGEXP_REPLACE(UPPER(COALESCE(cmu_number, '')), '[^A-Z0-9]', '', 'g') = $2 THEN 1
+           ELSE 2
+         END ASC
          LIMIT 1`,
-        [upperCode, normCode, normBase, `${baseCode}.0`]
+        [upperCode, normCode, bareWithZero]
       );
       if (bRes.rows.length > 0) b = bRes.rows[0];
     } catch (dbErr) {
@@ -495,7 +505,7 @@ router.post('/api/cmu-card/:cmuNumber/unlock', async (req, res) => {
           const candidates = [item.cmu_number, item.cmuNumber, item.numero_adherent, item.source_code, item.id]
             .filter(Boolean)
             .map((v) => String(v).trim().toUpperCase());
-          return candidates.some((c) => c === upperCode || c === `${baseCode}.0` || c.replace(/[^A-Z0-9]/g, '') === normCode || c.replace(/[^A-Z0-9]/g, '') === normBase);
+          return candidates.some((c) => c === upperCode || c === bareWithZero || c.replace(/[^A-Z0-9]/g, '') === normCode);
         }) || null;
       } catch { /* ignore */ }
     }
@@ -667,8 +677,8 @@ router.post('/api/cmu-card/:cmuNumber/set-pin', async (req, res) => {
     const cleanCode = rawParam.split('?')[0].trim();
     const upperCode = cleanCode.toUpperCase();
     const normCode = upperCode.replace(/[^A-Z0-9]/g, '');
-    const baseCode = upperCode.replace(/\.(0|M\d+|\d+)$/i, '');
-    const normBase = baseCode.replace(/[^A-Z0-9]/g, '');
+    const hasExplicitSuffix = /\.(0|M\d+|\d+)$/i.test(upperCode);
+    const bareWithZero = hasExplicitSuffix ? '__NO_FALLBACK__' : `${upperCode}.0`;
 
     const { currentCode, newPassword, newPin } = req.body || {};
     const desiredSecret = String(newPassword || newPin || '').trim();
@@ -681,10 +691,14 @@ router.post('/api/cmu-card/:cmuNumber/set-pin', async (req, res) => {
        FROM beneficiaries
        WHERE UPPER(TRIM(cmu_number)) = $1
           OR REGEXP_REPLACE(UPPER(COALESCE(cmu_number, '')), '[^A-Z0-9]', '', 'g') = $2
-          OR REGEXP_REPLACE(UPPER(COALESCE(cmu_number, '')), '[^A-Z0-9]', '', 'g') = $3
-          OR UPPER(TRIM(cmu_number)) = $4
+          OR UPPER(TRIM(cmu_number)) = $3
+       ORDER BY CASE
+         WHEN UPPER(TRIM(cmu_number)) = $1 THEN 0
+         WHEN REGEXP_REPLACE(UPPER(COALESCE(cmu_number, '')), '[^A-Z0-9]', '', 'g') = $2 THEN 1
+         ELSE 2
+       END ASC
        LIMIT 1`,
-      [upperCode, normCode, normBase, `${baseCode}.0`]
+      [upperCode, normCode, bareWithZero]
     );
 
     if (bRes.rows.length === 0) {

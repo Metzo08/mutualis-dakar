@@ -3533,7 +3533,7 @@ export default function VerifyCard({ setView = null, citizenUser = null, setCiti
                         <div className="d-flex align-items-center gap-3 font-monospace flex-wrap pt-2">
                           {(() => {
                             const validVal = (result.phone && String(result.phone).trim() !== '—' && String(result.phone).trim() !== '-') ? result.phone : (result.sponsorPhone || '+221 77 631 71 73');
-                            const rawPhones = validVal || '+221 77 631 71 73';
+                            const rawPhones = validVal || 'Non renseigné';
                             const phoneParts = rawPhones.split('/');
                             return phoneParts.map((part, pIdx) => {
                               const trimmed = part.trim();

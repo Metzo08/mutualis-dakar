@@ -311,7 +311,7 @@ export const formatOctets = (bytes) => {
   return `${(n / (1024 * 1024)).toFixed(2).replace('.', ',')} Mo`;
 };
 
-export const getValidPhone = (primaryPhone, secondaryPhone, defaultFallback = '77 631 71 73') => {
+export const getValidPhone = (primaryPhone, secondaryPhone, defaultFallback = 'Non renseigné') => {
   const isInvalid = (val) => !val || String(val).trim() === '' || String(val).trim() === '—' || String(val).trim() === '-';
   if (!isInvalid(primaryPhone)) return String(primaryPhone).trim();
   if (!isInvalid(secondaryPhone)) return String(secondaryPhone).trim();
@@ -370,7 +370,7 @@ export const buildBeneficiaryIndex = (members) => {
       lastName: cleanLast,
       birthDate: m.birthDate,
       birthPlace: m.birthPlace,
-      phone: getValidPhone(m.phone, null, '77 631 71 73'),
+      phone: getValidPhone(m.phone, null, 'Non renseigné'),
       address: m.address,
       mutuelleName: m.mutuelleOrigine || 'Mutuelle de santé départementale de Dakar',
       unionName: 'Mutuelle de Santé Départementale de Dakar',
@@ -425,7 +425,7 @@ export const buildBeneficiaryIndex = (members) => {
           lastName: depLastName,
           birthDate: d.birthDate || (d.isMajor ? '01/01/2000' : '01/01/2015'),
           birthPlace: d.birthPlace || m.birthPlace || 'Dakar',
-          phone: getValidPhone(d.phone, m.phone, '77 631 71 73'),
+          phone: getValidPhone(d.phone, m.phone, 'Non renseigné'),
           address: m.address,
           mutuelleName: m.mutuelleOrigine || 'Mutuelle de santé départementale de Dakar',
           unionName: 'Mutuelle de Santé Départementale de Dakar',

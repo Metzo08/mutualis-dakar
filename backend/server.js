@@ -405,9 +405,13 @@ app.post('/api/auth/citizen/login', validate(citizenLoginSchema), async (req, re
 
     const userRes = await query(
       `SELECT * FROM beneficiaries
-       WHERE REGEXP_REPLACE(COALESCE(phone, ''), '[^0-9]', '', 'g') = $1
+       WHERE UPPER(TRIM(COALESCE(cmu_number, ''))) = $3
+          OR REGEXP_REPLACE(COALESCE(phone, ''), '[^0-9]', '', 'g') = $1
           OR REGEXP_REPLACE(COALESCE(phone, ''), '[^0-9]', '', 'g') = $2
-          OR UPPER(TRIM(COALESCE(cmu_number, ''))) = $3
+       ORDER BY CASE
+         WHEN UPPER(TRIM(COALESCE(cmu_number, ''))) = $3 THEN 0
+         ELSE 1
+       END ASC
        LIMIT 1`,
       [digitsOnly || '__none__', localDigits || '__none__', upperCode]
     );
