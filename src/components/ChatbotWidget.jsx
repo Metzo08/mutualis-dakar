@@ -49,6 +49,8 @@ export default function ChatbotWidget({ lang, setView }) {
   const [voiceEnabled, setVoiceEnabled] = useState(true);
   const [hasNewMessage, setHasNewMessage] = useState(false);
   const [micFeedback, setMicFeedback] = useState('');
+  const [recordingSeconds, setRecordingSeconds] = useState(0);
+  const recTimerRef = useRef(null);
 
   // Mode d'interaction : sur mobile par défaut 'text' pour afficher d'emblée le champ + message d'accueil sans blocage micro
   const [interactionMode, setInteractionMode] = useState(() => (typeof window !== 'undefined' && window.innerWidth <= 768 ? 'text' : 'voice'));
@@ -233,6 +235,11 @@ export default function ChatbotWidget({ lang, setView }) {
 
   const stopMicAudioMeter = () => {
     isListeningRef.current = false;
+    if (recTimerRef.current) {
+      clearInterval(recTimerRef.current);
+      recTimerRef.current = null;
+    }
+    setRecordingSeconds(0);
     if (micStreamRef.current) {
       micStreamRef.current.getTracks().forEach(track => track.stop());
       micStreamRef.current = null;
@@ -560,7 +567,13 @@ export default function ChatbotWidget({ lang, setView }) {
           try { mediaRecorderRef.current.stop(); } catch (e) {}
         }
         setMicFeedback(chatLang === 'wo' ? "Ubbi micro bi..." : "Activation du micro...");
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+        // Fallback automatique vers { audio: true } si le micro rejette les contraintes avancées (fréquent sous Windows/Bluetooth)
+        let stream;
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+        } catch {
+          stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        }
         micStreamRef.current = stream;
         audioChunksRef.current = [];
 
@@ -586,25 +599,32 @@ export default function ChatbotWidget({ lang, setView }) {
           if (!aborted && chunks.length > 0) {
             const blob = new Blob(chunks, { type: supportedMime || recorder.mimeType || 'audio/webm' });
             sendRecordedWolofAudio(blob, supportedMime || recorder.mimeType || 'audio/webm');
-          } else if (aborted) {
+          } else {
             setMicFeedback(chatLang === 'wo'
-              ? "Dégguma dara ci micro bi. Bësal micro bi te waxal ci kaw."
-              : "Aucun son détecté. Appuyez sur Parler et parlez proche du micro.");
+              ? "Dégguma dara ci micro bi. Bësal micro bi, waxal ci kaw, te bës Arrêter ngir yónnee."
+              : "Aucun son capté. Appuyez sur Parler, parlez clairement puis appuyez sur Arrêter pour envoyer.");
           }
         };
 
         setMicFeedback('');
         isListeningRef.current = true;
         setIsListening(true);
+        setRecordingSeconds(0);
+        if (recTimerRef.current) clearInterval(recTimerRef.current);
+        recTimerRef.current = setInterval(() => {
+          setRecordingSeconds((s) => s + 1);
+        }, 1000);
         recorder.start(250);
         startMicAudioMeter(stream, {
           onSilenceAfterSpeech: () => {
             if (mediaRecorderRef.current && mediaRecorderRef.current.state === 'recording') {
+              voiceAbortRef.current = false;
               mediaRecorderRef.current.stop();
             }
           },
-          onTimeout: (wasSilent) => {
-            if (wasSilent) voiceAbortRef.current = true;
+          onTimeout: () => {
+            // Ne jamais jeter l'audio automatiquement : toujours tenter de transcrire ce qui a été enregistré
+            voiceAbortRef.current = false;
             if (mediaRecorderRef.current && mediaRecorderRef.current.state === 'recording') {
               mediaRecorderRef.current.stop();
             }
@@ -941,12 +961,12 @@ export default function ChatbotWidget({ lang, setView }) {
                   }} 
                 />
                 <span>
-                  {isListening 
-                    ? t.listeningState 
-                    : isSpeaking 
-                    ? t.speakingState 
-                    : isTyping 
-                    ? t.thinkingState 
+                  {isListening
+                    ? `${t.listeningState} (${String(Math.floor(recordingSeconds / 60)).padStart(2, '0')}:${String(recordingSeconds % 60).padStart(2, '0')})`
+                    : isSpeaking
+                    ? t.speakingState
+                    : isTyping
+                    ? t.thinkingState
                     : t.idleState}
                 </span>
               </div>

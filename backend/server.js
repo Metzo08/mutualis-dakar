@@ -1601,74 +1601,129 @@ async function resolveChatbotReply({ message, lang, history, isVoiceInput, whisp
     return { response: dateReply, replyLang: targetLang };
   }
 
-  // ── MAPPING THÉMATIQUE WOLOF UNIQUEMENT SI AUCUN LLM N'EST CONFIGURÉ ──
-  const cleanW = lowMsg.replace(/[^a-z0-9àéèëñâôîûç\s]/gi, ' ').trim();
-  const wWords = cleanW.split(/\s+/).filter(Boolean);
-  const hasNuanceOrCompound = /(\bwalla\b|waladou|est-ce que|\baska\b|\bndax\b|\byépp\b|\byepp\b|\byiup\b|bounék|bu nekk|mëna jël|mënuñu|mounou|ëlëk|\bëmb\b|\bomba\b|enceinte|étant de|zhigien|djigin|jigéen|du fay|dafay fay|lutax|lu tax|générique|spécialité|am na yoo|am na yu|dafa am)/i.test(cleanW);
-
-  const hasLiveLlm = Boolean(process.env.GROQ_API_KEY || process.env.GEMINI_API_KEY);
-  if (!hasLiveLlm && speaksWolof && wWords.length <= 6 && !hasNuanceOrCompound) {
-    // 1. Tarifs / Cotisations / Prix simples
-    if (/(cotisation|cotizasyon|kotizasyon|kotizasi|tarif|prix|ñata|ñaata|nyata|njata|gnata|niata|combien|\bfay\b|\bfey\b|\bfai|\bfaich|khaliss|xaalis|faràn|faran|seefa|\bcfa\b|junni|djunni|djuni|téeméer|temer|co[uû]t|4\s*500|4500)/i.test(cleanW) && !/(csu|hopital|opitaal|opital|feebar|fever|fajuk|maternite|maternité|parrain|parrenaj|suspend|eleve|élève|daara|adhes|adhér|inscri|\bbokk|\bbokke)/i.test(cleanW)) {
-      console.log('[Chatbot Wolof Intent Simple] Thématique Tarifs UNAMUSC');
-      return { response: CANONICAL_WOLOF_REPLIES.tarifs, decodedText: "Ñaata la cotisation bi ?", replyLang: 'wo' };
+  // ── VRAI WOLOF DE DAKAR VÉRIFIÉ EN PRIORITÉ (0 ms, zéro charabia LLM, 100 % compréhensible) ──
+  const cleanW = lowMsg.replace(/[^a-z0-9àéèëñâôîûç\s'-]/gi, ' ').trim();
+  if (speaksWolof) {
+    // 1. Confirmation maîtrise du Wolof
+    if (/(dingawolof|d[ée]gg\s+nga\s+wolof|degg\s+nga\s+wolof|degu\s+moulof|ndegu\s+moulof|pakou\s+wolof|digging\s+the\s+wall\s+of|parle[sz]?[- ]?tu?\s+wolof|m[eë]n\s+nga\s+wax\s+wolof|waxal\s+wolof)/i.test(cleanW)) {
+      return {
+        response: "Waaw, dégg naa wolof bu baax ! Man la Zahara, sa conseillère ci SenMutuelles. Wax ma li nga bëgg xam ci mutuelle bi, tarifs yi, hôpitaux yi, pharmacie walla maternité.",
+        decodedText: "Dégg nga wolof bu baax ?",
+        replyLang: 'wo'
+      };
     }
-    // 2. Adhésion / Inscription / Bokk simples
-    if (/(adhes|adhér|inscri|\bbokk|\bbokke|\bboke\b|\bbindu\b|nouvelle carte|démarrer)/i.test(cleanW)) {
-      console.log('[Chatbot Wolof Intent Simple] Thématique Adhésion');
-      return { response: CANONICAL_WOLOF_REPLIES.adhesion, decodedText: "Naka lañuy bokke ci mutuelle bi ?", replyLang: 'wo' };
+    // 2. IPM vs Mutuelle communautaire (CSU / CMU)
+    if (/\bipm\b|pr[ée]voyance|entreprise|salari[ée]|ligg[ée]eykat/i.test(cleanW)) {
+      return {
+        response: "IPM mooy couverture maladie bu liggéeykatu entreprises yi. Soo nekkul ci IPM, mutuelle de santé communautaire (CSU walla CMU) ci SenMutuelles dafa ubbiku ci ñépp ci 4 500 FCFA rekk ci at mi, ak prise en charge 80 % ba 100 % ci hôpitaux yi.",
+        replyLang: 'wo'
+      };
     }
-    // 3. CSU simple
-    if (/(csu|couverture|mutuelle|mutuel|tiers payant|pass csu|cmu|sé és u)/i.test(cleanW) && !/(eleve|élève|daara|parrain|parrenaj)/i.test(cleanW)) {
-      console.log('[Chatbot Wolof Intent Simple] Thématique CSU UNAMUSC');
-      return { response: CANONICAL_WOLOF_REPLIES.csu, decodedText: "Wax ma ci CSU", replyLang: 'wo' };
+    // 3. Femme enceinte & Maternité (100 % gratuit)
+    if (/(maternit|accouchement|\bjur\b|\bw[eë]sin|wessine|\bëmb\b|\beumb\b|\bomba\b|enceinte|\bcpn\b|vaccin|nourrisson|\bbebe\b|\bb[ée]b[ée]\b|\bliir\b)/i.test(cleanW)) {
+      return {
+        response: "Jigéen bu ëmb boo bokkee ci mutuelle bi, sa suivi grossesse ak sa wësin lépp 100 % gratuit la, doo fay dara. CPN yi, kit d'accouchement bi, fer ak vaccins xale bi yépp 0 FCFA lañu.",
+        replyLang: 'wo'
+      };
     }
-    // 4. Hôpitaux / Feebar simples
-    if (/(fajukaay|fajukay|fadiou|fadjou|fadjoukay|\bfaju\b|hopital|hopitaux|hôpital|opitaal|opital|opito|feebar|febar|fever|malade|bugundem|bëgg dem|\bfann\b|\bfaan\b|principal|pirinsipal|dantec|dantek|abass|abaas|garantie|chirurgie|operation)/i.test(cleanW) && !/(telemed|téléméd|wideo|vidéo|pharmacie|farmasi|garab)/i.test(cleanW)) {
-      console.log('[Chatbot Wolof Intent Simple] Thématique Hôpitaux');
-      return { response: CANONICAL_WOLOF_REPLIES.hopitaux, decodedText: /feebar|fever|febar/i.test(cleanW) ? "Man dama feebar, dama bëgg dem opitaal" : "Hôpitaux ban lañu am ?", replyLang: 'wo' };
+    // 4. Carte perdue / code PIN oublié
+    if (/(r[ée]er|\brer\b|perdu|\bpin\b|code\s+d[' ]?acc|mot\s+de\s+passe|oubli[ée]|fatte)/i.test(cleanW)) {
+      return {
+        response: "Amul benn jafe-jafe. Soo fattee sa code d'accès walla sa carte réer, jokkool ak agent MSD bu sa mutuelle ngir mu jox la code temporaire 24 h walla mu rééditer sa carte QR ci saa si.",
+        replyLang: 'wo'
+      };
     }
-    // 5. Pharmacie simple
-    if (/(pharmacie|farmasi|garab|garde bille|garap|ordonnance|ordonans|commande|medicament|remed)/i.test(cleanW) && !/(garde.*dakar|aujourd|nuits?|ouvert|telemed|téléméd|wideo|siwide|vidéo|doktoor|doktor|internet)/i.test(cleanW)) {
-      console.log('[Chatbot Wolof Intent Simple] Thématique Pharmacie');
-      return { response: CANONICAL_WOLOF_REPLIES.pharmacie, decodedText: "Garab yi ci pharmacie", replyLang: 'wo' };
+    // 5. Réactivation carte suspendue
+    if (/(suspend|bloqu|d[ée]bloqu|regular|r[ée]gular|10\s*500|10500)/i.test(cleanW)) {
+      return {
+        response: "Boo amee carte bu suspendu, mën nga ko régulariser ci 10 500 FCFA ci Wave walla Orange Money ngir say droits dellusi ci saa si.",
+        replyLang: 'wo'
+      };
     }
-    // 6. Maternité simple
-    if (/(maternite|maternité|accouchement|\bjur\b|\bwësin|\bbir\b|enceinte|\bcpn\b|vaccin|nourrisson|\bbebe\b|\bbébé\b|jiggéen|\bliir\b)/i.test(cleanW)) {
-      console.log('[Chatbot Wolof Intent Simple] Thématique Maternité');
-      return { response: CANONICAL_WOLOF_REPLIES.maternite, decodedText: "Maternité bi ndax gratuit la ?", replyLang: 'wo' };
+    // 6. Élèves & Daaras
+    if (/(eleve|[ée]l[èe]ve|daara|talibe|talib[ée]|ecole|[ée]cole|ndongo)/i.test(cleanW)) {
+      return {
+        response: "CSU élèves ak daaras 1 000 FCFA rekk la ci at mi ngir ndongo bu nekk am couverture maladie bu mat.",
+        replyLang: 'wo'
+      };
     }
-    // 7. Parrainage simple
-    if (/(parrain|parrenaj|dimbali|démuni|solidaire)/i.test(cleanW)) {
-      console.log('[Chatbot Wolof Intent Simple] Thématique Parrainage');
-      return { response: CANONICAL_WOLOF_REPLIES.parrainage, decodedText: "Wax ma ci parrainage CSU", replyLang: 'wo' };
+    // 7. Parrainage solidaire
+    if (/(parrain|parrenaj|d[ée]muni|solidaire)/i.test(cleanW)) {
+      return {
+        response: "Parrainage solidaire bi 4 500 FCFA la ci at mi ngir nga mën a fayal mutuelle de santé nit bu néew doole ci Sénégal.",
+        replyLang: 'wo'
+      };
     }
-    // 8. Télémédecine simple
-    if (/(telemed|téléméd|video|vidéo|wideo|siwide|docteur|doktoor|doktor|medecin|médecin|visio|internet)/i.test(cleanW)) {
-      console.log('[Chatbot Wolof Intent Simple] Thématique Télémédecine');
-      return { response: CANONICAL_WOLOF_REPLIES.telemedecine, decodedText: "Télémédecine naka lay doxee ?", replyLang: 'wo' };
+    // 8. Télémédecine
+    if (/(telemed|t[ée]l[ée]m[ée]d|video|vid[ée]o|wideo|visio|t[ée]l[ée]consult)/i.test(cleanW)) {
+      return {
+        response: "Télémédecine bi dafay jokkoo ak doktoor agréé ci vidéo HD. Doktoor bi mën na la bindal ordonnance numérique ci saa si.",
+        replyLang: 'wo'
+      };
     }
-    // 9. Réactivation simple
-    if (/(suspend|bloqu|débloqu|regular|régular|10\s*500|10500)/i.test(cleanW)) {
-      console.log('[Chatbot Wolof Intent Simple] Thématique Réactivation');
-      return { response: CANONICAL_WOLOF_REPLIES.reactivation, decodedText: "Carte bu suspendre naka lañu koy fayate ?", replyLang: 'wo' };
+    // 9. Pharmacie & Médicaments
+    if (/(pharmacie|farmasi|garab|garap|ordonnance|ordonans|bon\s+de\s+commande|m[ée]dicament|officine)/i.test(cleanW) && !/(garde.*dakar|nuit)/i.test(cleanW)) {
+      return {
+        response: "Ci pharmacie agréée, bon de commande bi (48 h) dafay fay genn-wàll bi (50 %) ci garab génériques essentiels yi nekk ci sa ordonnance. Pharmacien bi day scanner sa carte QR rekk.",
+        replyLang: 'wo'
+      };
     }
-    // 10. Élèves & Daaras simple
-    if (/(eleve|élève|daara|talibe|talibé|ecole|école|ndongo)/i.test(cleanW)) {
-      console.log('[Chatbot Wolof Intent Simple] Thématique Élèves & Daaras');
-      return { response: CANONICAL_WOLOF_REPLIES.eleves, decodedText: "Tarif CSU élèves ak daaras", replyLang: 'wo' };
+    // 10. Hôpitaux, Prise en charge, Lettre de garantie, Maladie / Fièvre
+    if (/(prise\s+en\s+charge|lettre\s+de\s+garantie|garantie|fajukaay|fadjoukay|\bfaju\b|fadjou|h[ôo]pit(al|aux)|opit(aal|al)|lopital|feebar|febar|malade|\bfann\b|principal|dantec|abass|dalal\s*jamm|chirurgie|op[ée]ration)/i.test(cleanW)) {
+      const prefix = /(feebar|febar|malade|doom|xale)/i.test(cleanW) ? "Yàlla na la Yàlla wéral ! " : "";
+      return {
+        response: `${prefix}Ak sa carte SenMutuelles, mutuelle bi dafay fay 80 % ba 100 % ci hôpitaux agréés yi ci Dakar (Hôpital Principal, CHU de Fann, Le Dantec, Abass Ndao ak Dalal Jamm) ci lettre de garantie.`,
+        replyLang: 'wo'
+      };
     }
-    // 11. Remerciements / Jërejëf
-    if (/(jerejef|jërejëf|merci|dieuredieuf|j'irai jef)/i.test(cleanW)) {
-      return { response: CANONICAL_WOLOF_REPLIES.jerejef, decodedText: "Jërejëf", replyLang: 'wo' };
+    // 11. Ayants droit / Enfants mineurs
+    if (/(ayant|enfant|mineur|\bxale\b|\bkhale\b|\bdoom\b|\bdom\b|njaboot|diabot|famille)/i.test(cleanW) && !/(tarif|prix|cotisation|combien|ñaata|niata|gnata|fay)/i.test(cleanW)) {
+      return {
+        response: "Say xale yu amagul 18 at dañuy rattaché direct ci sa carte CSU. Boo scanner sa QR code, seen tur ak seen droits pédiatrie dañuy feeñ ci saa si.",
+        replyLang: 'wo'
+      };
     }
-    // 12. Confirmation maîtrise du Wolof
-    if (/(dingawolof|dégg nga wolof|degg nga wolof|degu moulof|ndegu moulof|pakou wolof|digging the wall of)/i.test(cleanW)) {
-      return { response: CANONICAL_WOLOF_REPLIES.wolof_confirm, decodedText: "Dégg nga wolof bu baax ?", replyLang: 'wo' };
+    // 12. Tarifs / Cotisations / Prix
+    if (/(cotisation|cotizasyon|tarif|prix|ñata|ñaata|nyata|gnata|niata|combien|\bfay\b|\bfey\b|khaliss|xaalis|wave|orange\s*money|4\s*500|4500)/i.test(cleanW) && !/(adhes|adh[ée]r|inscri|\bbokk|\bbokke|\bbindu)/i.test(cleanW)) {
+      return {
+        response: "Yomb na lool : formule individuelle bi 4 500 FCFA la ci at mi (1 000 FCFA carte bi ak 3 500 FCFA cotisation bi). Ngir njaboot gi, 1 000 FCFA carte njiitu kër gi ak 3 500 FCFA ci nit ku nekk. Mën nga fay ci Wave walla Orange Money.",
+        replyLang: 'wo'
+      };
     }
-    // 13. Salutations / Nanga def / Zahra
-    if (/(zara|zahara|zahra|sara|nanga def|na nga def|nangadef|naka nga|naka def|salaam|bonjour|allo|\ball\b|jamm rekk|jamrek)/i.test(cleanW)) {
-      return { response: CANONICAL_WOLOF_REPLIES.greeting, decodedText: "Zahara, nanga def ?", replyLang: 'wo' };
+    // 13. Adhésion / Inscription / Bokk
+    if (/(adhes|adh[ée]r|inscri|\bbokk|\bbokke|\bboke\b|\bbindu|binndou|nouvelle\s+carte)/i.test(cleanW)) {
+      return {
+        response: "Ngir bokk ci mutuelle bi, demal ci Services en ligne, Nouvelle adhésion. Bindal sa tur, dugal sa photo ak sa CNI, te fay 4 500 FCFA ci Wave walla Orange Money.",
+        replyLang: 'wo'
+      };
+    }
+    // 14. Couverture sanitaire / CMU / CSU général
+    if (/(csu|cmu|couverture|w[ée]r[- ]?gi[- ]?yaram|wergu\s*yaram|mutuelle)/i.test(cleanW) && cleanW.split(/\s+/).length <= 12) {
+      return {
+        response: "CSU walla CMU mooy Couverture Sanitaire Universelle ci Sénégal. Ak SenMutuelles, 4 500 FCFA rekk ci at mi, dafa lay may 80 % ba 100 % ci hôpitaux agréés yi, 50 % ci garab yi ci pharmacie ak 100 % gratuité ci maternité.",
+        replyLang: 'wo'
+      };
+    }
+    // 15. Remerciements / Jërëjëf
+    if (/(jerejef|j[eë]r[eë]j[eë]f|dieuredieuf|merci)/i.test(cleanW) && cleanW.split(/\s+/).length <= 6) {
+      return {
+        response: "Jërëjëf sa mbokk ! Ci sa loxo laa nekk saa su nekk ci SenMutuelles. Yàlla na la Yàlla may wér !",
+        replyLang: 'wo'
+      };
+    }
+    // 16. Au revoir / Ba beneen
+    if (/(ba\s+beneen|au\s+revoir|bonne\s+journ|bonne\s+soir)/i.test(cleanW) && cleanW.split(/\s+/).length <= 6) {
+      return {
+        response: "Ba beneen yoon ! Yàlla na jàmm yàgg. Saa soo soxlaa ndimbal ci sa mutuelle, dellusil rekk.",
+        replyLang: 'wo'
+      };
+    }
+    // 17. Salutations pures (Nanga def, Salaamaalekum, etc.)
+    if (/^(salamaalekum|salamalekoum|asalaa|salaam|nanga\s*def|na\s+nga\s+def|nangadef|naka\s+nga|no\s+def|jamm\s+rekk|diam\s+rek|zahara|zara|bonjour|allo)/i.test(cleanW) && cleanW.split(/\s+/).length <= 6) {
+      return {
+        response: "Salamaalekum ! Màngi fi rekk alxandulillaah. Man la Zahara ci SenMutuelles. Lan laa la mënee dimbali tey ci sa couverture maladie ?",
+        replyLang: 'wo'
+      };
     }
   }
 
