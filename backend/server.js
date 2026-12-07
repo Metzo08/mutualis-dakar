@@ -1842,9 +1842,10 @@ RÈGLES STRICTES :
       try {
         const groqStarted = Date.now();
         const groqModels = [
-          process.env.GROQ_CHAT_MODEL || 'llama-3.3-70b-versatile',
-          'openai/gpt-oss-120b',
-          'openai/gpt-oss-20b'
+          process.env.GROQ_CHAT_MODEL || 'openai/gpt-oss-120b',
+          'openai/gpt-oss-20b',
+          'llama-3.1-8b-instant',
+          'llama-3.3-70b-versatile'
         ];
         let groqModel = groqModels[0];
         let groqRes = null;
@@ -1877,7 +1878,8 @@ RÈGLES STRICTES :
           });
           if (groqRes.ok) break;
           console.warn(`[Chatbot Groq] ${candidateModel} HTTP ${groqRes.status}`);
-          if (groqRes.status !== 429 && groqRes.status < 500) break;
+          // Continuer vers le modèle suivant sur 404/400/429/5xx ; arrêter uniquement sur 401/403 (clé invalide)
+          if (groqRes.status === 401 || groqRes.status === 403) break;
         }
 
         if (groqRes && groqRes.ok) {
