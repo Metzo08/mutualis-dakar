@@ -1547,7 +1547,7 @@ function detectTurnLanguage(message, requestedLang = 'auto', history = []) {
   // Code-switching Wolof / Dakar FR-Wolof (avec ou sans accents) ou phonétique ASR Wolof
   if (
     isWolofText(msg) ||
-    /(moulof|degu moulof|ndegu moulof|pakou wolof|dingawolof|gawahma|bougon|bokkousi|kivetur|kwahtan|digging the wall of)/i.test(low) ||
+    /(moulof|degu moulof|ndegu moulof|pakou wolof|dingawolof|waraf|degi\s+nga|gawahma|bougon|bokkousi|baboku|boku\s+si|nanlai|nanlay|mutuelu|doma\s+bu|gamaa\s+bug|dama\s+bug|wakman|wak\s+ma|kivetur|kwahtan|digging the wall of)/i.test(low) ||
     /\b(nanga|na nga|nangadef|naka\s+(nga|la|laay|lañuy|lagnouy|suba|ngoon|ligey)|lan\s+(la|moy|mooy)|no\s+def|ñaata|nyata|ñata|gnata|niata|dama|danga|dafa|dañu|dagnou|dañuy|dagnouy|mangi|màngi|yangi|mungi|nongi|mën|mëna|mënu|meun|meuna|meunou|bëgg|beug|beugue|beugna|bugundem|xam|kham|xamna|khamna|faju|fajou|fadjou|fajukaay|opitaal|lopital|garab|jigéen|jigeen|zhigien|djigin|djiguene|ëmb|eumb|omba|wesin|wessine|bokk|bokke|bindu|binndou|jerejef|jërejëf|dieuredieuf|wallu|ndax|ndakh|aska|waladou|mounou|mooy|moy|fay|fey|rekk|rek|léegi|legui|mbokk|soxla|sokhla|dimbali|dimbale|xaalis|khaliss|feebar|febar|wergu|yaram|salamalekoum|asalaam|waaw|deedet|dedet|amul|amoul|bax\s+na|bakh\s+na|fan\s+la|sama\s+\w+|sa\s+(carte|mutuelle|wér|wer|doom|xale)|ci\s+(csu|cmu|ipm|at|dakar|ndakaaru|mutuelle|opitaal|pharmacie)|bi\b|yi\b)/i.test(low)
   ) {
     return 'wo';
@@ -1604,8 +1604,8 @@ async function resolveChatbotReply({ message, lang, history, isVoiceInput, whisp
   // ── VRAI WOLOF DE DAKAR VÉRIFIÉ EN PRIORITÉ (0 ms, zéro charabia LLM, 100 % compréhensible) ──
   const cleanW = lowMsg.replace(/[^a-z0-9àéèëñâôîûç\s'-]/gi, ' ').trim();
   if (speaksWolof) {
-    // 1. Confirmation maîtrise du Wolof
-    if (/(dingawolof|d[ée]gg\s+nga\s+wolof|degg\s+nga\s+wolof|degu\s+moulof|ndegu\s+moulof|pakou\s+wolof|digging\s+the\s+wall\s+of|parle[sz]?[- ]?tu?\s+wolof|m[eë]n\s+nga\s+wax\s+wolof|waxal\s+wolof)/i.test(cleanW)) {
+    // 1. Confirmation maîtrise du Wolof (inclut les variantes phonétiques Whisper ex: "degi nga waraf")
+    if (/(dingawolof|d[ée]gg\s+nga\s+wolof|degg\s+nga\s+wolof|degi\s+nga\s+(wolof|waraf|olof)|degu\s+moulof|ndegu\s+moulof|pakou\s+wolof|digging\s+the\s+wall\s+of|parle[sz]?[- ]?tu?\s+wolof|m[eë]n\s+nga\s+wax\s+wolof|waxal\s+wolof)/i.test(cleanW)) {
       return {
         response: "Waaw, dégg naa wolof bu baax ! Man la Zahara, sa conseillère ci SenMutuelles. Wax ma li nga bëgg xam ci mutuelle bi, tarifs yi, hôpitaux yi, pharmacie walla maternité.",
         decodedText: "Dégg nga wolof bu baax ?",
@@ -1690,15 +1690,16 @@ async function resolveChatbotReply({ message, lang, history, isVoiceInput, whisp
         replyLang: 'wo'
       };
     }
-    // 13. Adhésion / Inscription / Bokk
-    if (/(adhes|adh[ée]r|inscri|\bbokk|\bbokke|\bboke\b|\bbindu|binndou|nouvelle\s+carte)/i.test(cleanW)) {
+    // 13. Adhésion / Inscription / Bokk (inclut variantes phonétiques Whisper ex: "baboku si mutuel", "nanlai dek baboku")
+    if (/(adhes|adh[ée]r|inscri|\bbokk|\bbokke|\bboke\b|baboku|boku\s+si|nanlai\s+de[kf]\s+b|\bbindu|binndou|nouvelle\s+carte)/i.test(cleanW)) {
       return {
-        response: "Ngir bokk ci mutuelle bi, demal ci Services en ligne, Nouvelle adhésion. Bindal sa tur, dugal sa photo ak sa CNI, te fay 4 500 FCFA ci Wave walla Orange Money.",
+        response: "Ngir bokk ci mutuelle bi, yomb na lool : demal ci Services en ligne, Nouvelle adhésion. Bindal sa tur, dugal sa photo ak sa CNI, te fay 4 500 FCFA ci Wave walla Orange Money.",
+        decodedText: "Naka laay def ba bokk ci mutuelle bi ?",
         replyLang: 'wo'
       };
     }
-    // 14. Couverture sanitaire / CMU / CSU général
-    if (/(csu|cmu|couverture|w[ée]r[- ]?gi[- ]?yaram|wergu\s*yaram|mutuelle)/i.test(cleanW) && cleanW.split(/\s+/).length <= 12) {
+    // 14. Couverture sanitaire / CMU / CSU général (inclut "mutuelu", "mutuel")
+    if (/(csu|cmu|couverture|w[ée]r[- ]?gi[- ]?yaram|wergu\s*yaram|mutuelle|mutuelu|\bmutuel\b)/i.test(cleanW) && cleanW.split(/\s+/).length <= 24) {
       return {
         response: "CSU walla CMU mooy Couverture Sanitaire Universelle ci Sénégal. Ak SenMutuelles, 4 500 FCFA rekk ci at mi, dafa lay may 80 % ba 100 % ci hôpitaux agréés yi, 50 % ci garab yi ci pharmacie ak 100 % gratuité ci maternité.",
         replyLang: 'wo'
@@ -1978,10 +1979,11 @@ Si l'audio est vide, inaudible ou juste du bruit ambiant, renvoie {"silentRetry"
     form.append('file', new Blob([audioBuf], { type: safeMime }), `speech.${ext}`);
     // whisper-large-v3 est plus fidèle que turbo sur les accents sénégalais et le Wolof
     form.append('model', lang === 'fr' ? 'whisper-large-v3-turbo' : 'whisper-large-v3');
-    if (lang === 'fr') {
-      form.append('language', 'fr');
-    } else if (lang === 'en') {
+    if (lang === 'en') {
       form.append('language', 'en');
+    } else {
+      // Forcer l'alphabet latin (fr) pour empêcher Whisper de transcrire le Wolof en arabe !
+      form.append('language', 'fr');
     }
     // IMPORTANT : ne PAS injecter un long prompt bourré de mots-clés (tarifs, 4500 FCFA...)
     // sinon Whisper l'hallucine et le répète en boucle sur les audios courts ou en Wolof !
@@ -2072,7 +2074,7 @@ Si l'audio est vide, inaudible ou juste du bruit ambiant, renvoie {"silentRetry"
       response: fbLang === 'en'
         ? "Could you clarify your question about SenMutuelles health coverage?"
         : fbLang === 'wo'
-          ? `Dégg naa : « ${transcript.slice(0, 60)} ». Mën nga waxaat ci lu gën a leer walla laaj ma ci tarifs, CMU/IPM, hôpitaux, pharmacie walla maternité ?`
+          ? "Dégguma ko bu baax. Waxal ndank ci mutuelle bi, tarifs yi, hôpitaux yi, pharmacie walla maternité."
           : "Pouvez-vous préciser votre question sur SenMutuelles ?"
     });
   } catch (err) {
