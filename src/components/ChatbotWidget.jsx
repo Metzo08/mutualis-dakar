@@ -48,6 +48,7 @@ export default function ChatbotWidget({ lang, setView }) {
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [voiceEnabled, setVoiceEnabled] = useState(true);
   const [hasNewMessage, setHasNewMessage] = useState(false);
+  const [micFeedback, setMicFeedback] = useState('');
 
   // Mode d'interaction : sur mobile par défaut 'text' pour afficher d'emblée le champ + message d'accueil sans blocage micro
   const [interactionMode, setInteractionMode] = useState(() => (typeof window !== 'undefined' && window.innerWidth <= 768 ? 'text' : 'voice'));
@@ -207,17 +208,17 @@ export default function ChatbotWidget({ lang, setView }) {
 
         if (vadCallbacks) {
           const now = Date.now();
-          if ((now - listenStartedAt) > 180 && avg > 8) {
+          if ((now - listenStartedAt) > 200 && avg > 4) {
             if (!speechStartedAt) speechStartedAt = now;
             lastLoudAt = now;
           }
-          // Fin de phrase détectée : parole > 300ms suivie de 750ms de silence (réactivité humaine)
-          if (speechStartedAt && (now - speechStartedAt) > 300 && (now - lastLoudAt) > 750) {
+          // Fin de phrase détectée : parole > 350ms suivie de 950ms de silence (réactivité naturelle)
+          if (speechStartedAt && (now - speechStartedAt) > 350 && (now - lastLoudAt) > 950) {
             vadCallbacks.onSilenceAfterSpeech();
             return;
           }
-          // Sécurité : si aucun son après 7s ou enregistrement > 12s
-          if ((!speechStartedAt && (now - listenStartedAt) > 7000) || (now - listenStartedAt) > 15000) {
+          // Sécurité : si aucun son après 8s ou enregistrement > 16s
+          if ((!speechStartedAt && (now - listenStartedAt) > 8000) || (now - listenStartedAt) > 16000) {
             vadCallbacks.onTimeout(!speechStartedAt);
             return;
           }
@@ -451,9 +452,17 @@ export default function ChatbotWidget({ lang, setView }) {
     }
   };
 
-  // Envoi d'un enregistrement audio réel (Auto/WO/EN : HuBERT Wolof + Whisper trilingue)
+  // Envoi d'un enregistrement audio réel (Auto/WO/EN : Gemini Native Audio / Whisper trilingue)
   const sendRecordedWolofAudio = async (blob, mimeType) => {
-    if (!blob || blob.size < 1800) { setIsTyping(false); setLastUserSpeech(''); return; }
+    if (!blob || blob.size < 900) {
+      setIsTyping(false);
+      setLastUserSpeech('');
+      setMicFeedback(chatLang === 'wo'
+        ? "Dégguma dara ci micro bi. Waxal ci kaw tuuti te jéemaatal."
+        : "Aucun son capté. Parlez un peu plus près du micro et réessayez.");
+      return;
+    }
+    setMicFeedback('');
     setIsTyping(true);
     setLastUserSpeech('...');
 
@@ -485,7 +494,13 @@ export default function ChatbotWidget({ lang, setView }) {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       setIsTyping(false);
-      if (data.silentRetry) { setLastUserSpeech(''); return; }
+      if (data.silentRetry) {
+        setLastUserSpeech('');
+        setMicFeedback(chatLang === 'wo'
+          ? "Dégguma bu baax sa wax ji. Bësal micro bi te waxaat."
+          : "Je n'ai pas entendu votre voix clairement. Appuyez sur le micro et réessayez.");
+        return;
+      }
 
       const userShown = (data.decodedText || data.transcript || '').trim();
       if (userShown) {
@@ -512,27 +527,48 @@ export default function ChatbotWidget({ lang, setView }) {
   };
 
   // Reconnaissance Vocale :
-  // - En WOLOF : capture audio réelle (MediaRecorder + VAD) -> Whisper Wolof serveur
-  // - En FRANÇAIS : Chrome Web Speech natif (fr-FR)
+  // - En Auto / Wolof / Anglais : capture audio réelle (MediaRecorder multi-navigateurs + VAD) -> /api/chatbot/voice
+  // - En Français : Chrome Web Speech natif (fr-FR) avec repli MediaRecorder si absent
   const startListening = async () => {
     primeAudioPlayback();
     stopSpeaking();
     accumulatedTranscriptRef.current = '';
     voiceAbortRef.current = false;
+    setMicFeedback('');
 
-    if (chatLang === 'wo' || chatLang === 'auto' || chatLang === 'en') {
+    const useServerRecorder =
+      chatLang === 'wo' ||
+      chatLang === 'auto' ||
+      chatLang === 'en' ||
+      !(window.SpeechRecognition || window.webkitSpeechRecognition);
+
+    if (useServerRecorder) {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        setMicFeedback(
+          chatLang === 'wo'
+            ? "Micro bi amul ci navigateur bii. Mën nga bind sa laaj ci clavier bi."
+            : "Le micro n'est pas accessible sur ce navigateur (vérifiez HTTPS ou utilisez le mode Écrire)."
+        );
+        return;
+      }
+      if (typeof MediaRecorder === 'undefined') {
+        setMicFeedback("L'enregistrement vocal n'est pas pris en charge par ce navigateur. Utilisez le mode Écrire.");
+        return;
+      }
       try {
         if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
           try { mediaRecorderRef.current.stop(); } catch (e) {}
         }
+        setMicFeedback(chatLang === 'wo' ? "Ubbi micro bi..." : "Activation du micro...");
         const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
         micStreamRef.current = stream;
         audioChunksRef.current = [];
 
-        const mimeType = (typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported('audio/webm;codecs=opus'))
-          ? 'audio/webm;codecs=opus'
-          : 'audio/webm';
-        const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
+        const candidates = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'];
+        const supportedMime = candidates.find((m) => {
+          try { return MediaRecorder.isTypeSupported(m); } catch { return false; }
+        }) || '';
+        const recorder = supportedMime ? new MediaRecorder(stream, { mimeType: supportedMime }) : new MediaRecorder(stream);
         mediaRecorderRef.current = recorder;
 
         recorder.ondataavailable = (ev) => {
@@ -548,14 +584,19 @@ export default function ChatbotWidget({ lang, setView }) {
           const chunks = audioChunksRef.current;
           audioChunksRef.current = [];
           if (!aborted && chunks.length > 0) {
-            const blob = new Blob(chunks, { type: mimeType });
-            sendRecordedWolofAudio(blob, mimeType);
+            const blob = new Blob(chunks, { type: supportedMime || recorder.mimeType || 'audio/webm' });
+            sendRecordedWolofAudio(blob, supportedMime || recorder.mimeType || 'audio/webm');
+          } else if (aborted) {
+            setMicFeedback(chatLang === 'wo'
+              ? "Dégguma dara ci micro bi. Bësal micro bi te waxal ci kaw."
+              : "Aucun son détecté. Appuyez sur Parler et parlez proche du micro.");
           }
         };
 
+        setMicFeedback('');
         isListeningRef.current = true;
         setIsListening(true);
-        recorder.start();
+        recorder.start(250);
         startMicAudioMeter(stream, {
           onSilenceAfterSpeech: () => {
             if (mediaRecorderRef.current && mediaRecorderRef.current.state === 'recording') {
@@ -573,6 +614,13 @@ export default function ChatbotWidget({ lang, setView }) {
         console.warn('Micro Wolof indisponible:', err.message);
         setIsListening(false);
         stopMicAudioMeter();
+        setMicFeedback(
+          err && err.name === 'NotAllowedError'
+            ? "Accès au micro refusé. Autorisez le micro dans la barre d'adresse du navigateur puis réessayez."
+            : err && err.name === 'NotFoundError'
+            ? "Aucun microphone détecté sur cet appareil. Utilisez le mode Écrire."
+            : `Micro indisponible (${err?.message || 'erreur'}). Utilisez le mode Écrire.`
+        );
       }
       return;
     }
@@ -902,6 +950,26 @@ export default function ChatbotWidget({ lang, setView }) {
                     : t.idleState}
                 </span>
               </div>
+
+              {/* Retour micro / erreur explicite si permission bloquée ou son faible */}
+              {micFeedback && (
+                <div
+                  style={{
+                    width: '100%',
+                    padding: '0.45rem 0.7rem',
+                    marginBottom: '0.35rem',
+                    borderRadius: '10px',
+                    background: 'rgba(245, 158, 11, 0.16)',
+                    border: '1px solid rgba(251, 191, 36, 0.45)',
+                    color: '#fde68a',
+                    fontSize: '0.74rem',
+                    fontWeight: '600',
+                    textAlign: 'center'
+                  }}
+                >
+                  {micFeedback}
+                </div>
+              )}
 
               {/* Transcription & Réponse Affichées en Direct */}
               <div 

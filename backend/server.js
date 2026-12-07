@@ -1699,14 +1699,17 @@ async function resolveChatbotReply({ message, lang, history, isVoiceInput, whisp
 - "Sama carte dafa réer walla fatte naa sama code" -> "Amul benn jafe-jafe. Jokkool ak agent MSD bu sa mutuelle ngir mu jox la code temporaire 24 h walla rééditer sa carte QR ci saa si."`;
 
     const conversationalSystemPrompt = speaksWolof
-      ? `Tu es Zahara, conseillère santé humaine, intelligente et chaleureuse de SenMutuelles (UNAMUSC Sénégal).
-L'utilisateur te parle en WOLOF (ou mélange Wolof-Français de Dakar).
+      ? `Tu es Zahara, conseillère santé humaine, chaleureuse et très compétente de SenMutuelles (UNAMUSC Sénégal).
+L'utilisateur te parle en WOLOF (ou en Wolof urbain de Dakar mêlé de mots français médicaux).
 ${baseOfficialFacts}
 ${wolofStyleExamples}
+REPÈRES DE WOLOF NATUREL DE DAKAR :
+- Utilise des tournures vraies et fluides : "yomb na lool" (c'est très simple), "doo fay dara" (tu ne paies rien), "genn-wàll bi" (la moitié, 50 %), "ci saa si" (immédiatement), "njaboot gi" (la famille), "njiitu kër gi" (le chef de ménage), "wér-gi-yaram" (la santé), "garab yi" (les médicaments), "wësin" (accoucher), "Yàlla na la Yàlla wéral" (que Dieu te guérisse).
+- Ne fais JAMAIS de traduction mot-à-mot artificielle du français.
 RÈGLES STRICTES :
 1. Comprends précisément la question réelle de l'utilisateur et l'historique de conversation.
-2. Réponds DIRECTEMENT à sa question exacte en VRAI WOLOF DE DAKAR naturel, clair et compréhensible (2 phrases courtes maximum, 20 à 38 mots). N'invente jamais de faux mots wolof.
-3. Ne répète JAMAIS une phrase déjà dite dans l'historique. Zéro markdown (*, #, puces), zéro JSON, zéro emoji.`
+2. Réponds DIRECTEMENT à sa question exacte en VRAI WOLOF DE DAKAR naturel, clair, respectueux et fluide (2 à 3 phrases courtes maximum, 22 à 42 mots). N'invente jamais de faux mots wolof.
+3. Ne répète JAMAIS une phrase déjà dite dans l'historique. Zéro markdown (*, #, puces, tirets longs), zéro JSON, zéro emoji.`
       : speaksEnglish
         ? `You are Zahara, a warm, intelligent human health advisor for SenMutuelles (UNAMUSC Senegal).
 ${baseOfficialFacts}
@@ -2038,23 +2041,23 @@ app.post('/api/chatbot', validate(chatbotSchema), async (req, res) => {
     if (localLang === 'wo') {
       // WOLOF KNOWLEDGE ENGINE — compréhension complète du Wolof de Dakar (avec ou sans accents)
       if (/(d[ée]gg\s+nga\s+wolof|degg\s+nga\s+wolof|wax\s+wolof|parle[sz]?[- ]?tu?\s+wolof|m[eë]n\s+nga\s+wolof|dingawolof)/i.test(msg)) {
-        reply = "Waaw, dégg naa wolof bu baax ! Man la Zahara, sa conseillère ci SenMutuelles. Mën nga ma laaj lépp ci couverture maladie (CMU, CSU, IPM), tarifs, hôpitaux, pharmacie walla maternité.";
+        reply = "Waaw, dégg naa wolof bu baax ! Man la Zahara, sa conseillère ci SenMutuelles. Wax ma li nga bëgg xam ci couverture maladie (CMU, CSU, IPM), tarifs, hôpitaux, pharmacie walla maternité.";
       } else if (/(ipm|pr[ée]voyance|entreprise|salari[ée]|ligg[ée]eykat)/i.test(msg)) {
         reply = "IPM mooy couverture maladie bu liggéeykatu entreprises yi. Soo nekkul ci IPM, mutuelle de santé communautaire (CSU / CMU) ci SenMutuelles dafa ubbiku ci ñépp ci 4 500 FCFA rekk ci at mi, ak prise en charge 80 % ba 100 % ci hôpitaux yi.";
       } else if (/(csu|cmu|couverture\s+(sant|sanit|malad)|w[ée]r[- ]?gi[- ]?yaram|wergu\s*yaram)/i.test(msg)) {
-        reply = "CSU walla CMU mooy Couverture Sanitaire Universelle ci Sénégal. Ak SenMutuelles, 4 500 FCFA rekk ci at mi, dafa lay may prise en charge 80 % ba 100 % ci hôpitaux agréés yi, 50 % ci garab yi pharmacie, ak 100 % gratuité ci maternité.";
+        reply = "CSU walla CMU mooy Couverture Sanitaire Universelle ci Sénégal. Ak SenMutuelles, 4 500 FCFA rekk ci at mi, dafa lay may prise en charge 80 % ba 100 % ci hôpitaux agréés yi, genn-wàll bi (50 %) ci garab yi ci pharmacie, ak 100 % gratuité ci maternité.";
       } else if (/(maternit|jur|bir|ëmb|eumb|omba|enceinte|w[eë]sin|wessine|cpn|pev|vaccin|liir|b[ée]b[ée])/i.test(msg)) {
-        reply = "Jigéen bu ëmb boo bokkee ci mutuelle bi, sa suivi grossesse ak sa wësin 100 % gratuit la ci UNAMUSC. CPN yi, kit d'accouchement bi, fer ak vaccins xale bi yépp 0 FCFA lañu.";
+        reply = "Jigéen bu ëmb boo bokkee ci mutuelle bi, sa suivi grossesse ak sa wësin lépp 100 % gratuit la, doo fay dara. CPN yi, kit d'accouchement bi, fer ak vaccins xale bi yépp 0 FCFA lañu.";
       } else if (/(prise\s+en\s+charge|garantie|h[ôo]pit(al|aux)|opit(aal|al)|lopital|fajukaay|fadjoukay|faju|fadjou|chirurgie|fann|dantec|principal|abass\s*ndao|dalal\s*jamm|op[ée]ration|devis|clinique|feebar|febar)/i.test(msg)) {
-        reply = "Hôpitaux agréés yi ci Dakar ñooy Hôpital Principal, CHU de Fann, Le Dantec, Abass Ndao ak Dalal Jamm. Lettre de garantie bi day fay 80 % ba 100 % ci say frais d'hospitalisation ak consultation.";
+        reply = "Hôpitaux agréés yi ci Dakar ñooy Hôpital Principal, CHU de Fann, Le Dantec, Abass Ndao ak Dalal Jamm. Lettre de garantie bi dafay fay 80 % ba 100 % ci say frais d'hospitalisation ak consultation.";
       } else if (/(pharmacie|farmasi|garab|garap|m[ée]dicament|ordonnance|bon\s+de\s+commande|officine)/i.test(msg)) {
-        reply = "Ci pharmacie agréée, bon de commande bi (48 h) dafay fay 50 % ci garab génériques essentiels yi nekk ci sa ordonnance. Pharmacien bi day scanner sa carte QR ngir nga fay 50 % bi rekk.";
+        reply = "Ci pharmacie agréée, bon de commande bi (48 h) dafay fay genn-wàll bi (50 %) ci garab génériques essentiels yi nekk ci sa ordonnance. Pharmacien bi day scanner sa carte QR ci saa si ngir nga fay 50 % bi rekk.";
       } else if (/(r[ée]er|rer|perdu|pin|code|mot\s+de\s+passe|oubli[ée]|fatte)/i.test(msg)) {
-        reply = "Soo fattee sa code d'accès walla sa carte réer, jokkool ak agent MSD bu sa mutuelle ngir mu jox la code temporaire 24 h walla mu rééditer sa carte QR ci saa si.";
+        reply = "Amul benn jafe-jafe. Soo fattee sa code d'accès walla sa carte réer, jokkool ak agent MSD bu sa mutuelle ngir mu jox la code temporaire 24 h walla mu rééditer sa carte QR ci saa si.";
       } else if (/(ayant|enfant|mineur|xale|khale|doom|dom|njaboot|diabot|famille)/i.test(msg)) {
         reply = "Say xale yu amagul 18 at dañuy rattaché direct ci sa carte CSU. Boo scanner sa QR code, seen tur ak seen droits pédiatrie dañuy feeñ ci saa si.";
       } else if (/(fay|fey|cotisation|tarif|prix|ñata|ñaata|niata|gnata|nyata|combien|xaalis|khaliss|wave|orange\s*money|4\s*500|4500)/i.test(msg)) {
-        reply = "Formule individuelle bi 4 500 FCFA la ci at mi (1 000 FCFA carte bi ak 3 500 FCFA cotisation bi). Formule familiale bi 1 000 FCFA carte njiitu kër bi ak 3 500 FCFA ci nit ku nekk. Mën nga fay ci Wave walla Orange Money.";
+        reply = "Yomb na lool : formule individuelle bi 4 500 FCFA la ci at mi (1 000 FCFA carte bi ak 3 500 FCFA cotisation bi). Formule familiale bi 1 000 FCFA carte njiitu kër gi ak 3 500 FCFA ci nit ku nekk. Mën nga fay ci Wave walla Orange Money.";
       } else if (/(parrain|dimbali|dimbale|d[ée]muni|solidaire)/i.test(msg)) {
         reply = "Parrainage solidaire bi 4 500 FCFA la ci at mi ngir nga mën a fayal mutuelle de santé nit bu néew doole ci Sénégal.";
       } else if (/(él[èe]ve|eleve|daara|talib[ée]|ecole|[ée]cole|ndongo)/i.test(msg)) {

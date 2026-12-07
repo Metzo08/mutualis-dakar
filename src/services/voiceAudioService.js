@@ -364,13 +364,8 @@ export async function speakCleanText(textToSpeak, lang = 'fr', onStart = null, o
     if (ok && thisSeq === currentSpeechSeq) return;
   }
 
-  // Repli navigateur STRICTEMENT réservé au Français/Anglais :
-  // INTERDIT en Wolof (la voix française du navigateur ne doit JAMAIS lire du Wolof !)
+  // Repli navigateur (Français, Anglais ET Wolof phonétique anti-nasalisation) : zéro silence garanti
   if (thisSeq === currentSpeechSeq) {
-    if (isWolof) {
-      if (onEnd) onEnd();
-      return;
-    }
     speakViaBrowserFallback(cleanedText, lang, thisSeq, onStart, onEnd);
   }
 }

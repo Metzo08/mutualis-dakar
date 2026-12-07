@@ -18,6 +18,8 @@ export default function VoiceCloudOrb({
 }) {
   const canvasRef = useRef(null);
   const animFrameRef = useRef(null);
+  const audioLevelRef = useRef(audioLevel);
+  audioLevelRef.current = audioLevel;
   const stateRef = useRef({
     angle: 0,
     pulse: 0,
@@ -54,8 +56,8 @@ export default function VoiceCloudOrb({
       state.angle += (isListening || isSpeaking) ? 0.035 : 0.015;
       state.pulse += 0.04;
 
-      // Lissage du volume audio
-      const targetLevel = (isListening || isSpeaking) ? Math.max(audioLevel, 0.25) : 0.08;
+      // Lissage du volume audio (lu depuis audioLevelRef sans relancer le useEffect à 60 FPS)
+      const targetLevel = (isListening || isSpeaking) ? Math.max(audioLevelRef.current, 0.28) : 0.08;
       state.smoothedLevel += (targetLevel - state.smoothedLevel) * 0.15;
       const energy = state.smoothedLevel;
 
@@ -179,7 +181,7 @@ export default function VoiceCloudOrb({
     return () => {
       if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
     };
-  }, [isListening, isSpeaking, isThinking, audioLevel, size]);
+  }, [isListening, isSpeaking, isThinking, size]);
 
   return (
     <div 
