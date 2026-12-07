@@ -1,0 +1,43 @@
+# =============================================================================
+# TRANSITION SEO ZERO-PERTE : senmutuelles.cloud -> senmutuelles.sn
+# Recommandation équipe Ngone Cissé (Malick Gueye DevOps + Mariama Sylla SEO)
+# =============================================================================
+# À activer dans /opt/mutualis-dakar/nginx.d/ UNIQUEMENT le jour où le domaine
+# senmutuelles.sn pointe vers le VPS (168.231.116.52) et dispose de son
+# certificat TLS Let's Encrypt (/etc/letsencrypt/live/senmutuelles.sn/).
+#
+# Pourquoi une redirection 301 Permanent (et non deux sites identiques) ?
+# 1. Google transfère ~95-100 % de l'autorité SEO de senmutuelles.cloud vers
+#    senmutuelles.sn sans pénalité de contenu dupliqué (duplicate content).
+# 2. Toutes les cartes QR déjà imprimées (https://senmutuelles.cloud/#/verify?code=...)
+#    continuent de fonctionner à 100 % : les navigateurs conservent le fragment
+#    #/verify?code=... lors d'une redirection 301.
+# =============================================================================
+
+server {
+    listen 80;
+    listen [::]:80;
+    server_name senmutuelles.cloud www.senmutuelles.cloud;
+
+    location /.well-known/acme-challenge/ {
+        root /var/www/certbot;
+    }
+
+    location / {
+        return 301 https://senmutuelles.sn$request_uri;
+    }
+}
+
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    http2 on;
+    server_name senmutuelles.cloud www.senmutuelles.cloud;
+
+    ssl_certificate     /etc/letsencrypt/live/senmutuelles.cloud/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/senmutuelles.cloud/privkey.pem;
+    include /etc/letsencrypt/options-ssl-nginx.conf;
+    ssl_session_cache shared:SSL:10m;
+
+    return 301 https://senmutuelles.sn$request_uri;
+}
