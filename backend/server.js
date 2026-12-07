@@ -1812,9 +1812,13 @@ RÈGLES STRICTES :
           body: JSON.stringify({
             systemInstruction: { parts: [{ text: conversationalSystemPrompt }] },
             contents: [...geminiHistory, { role: 'user', parts: [{ text: groqUserContent }] }],
-            generationConfig: { temperature: 0.45, maxOutputTokens: 350 }
+            generationConfig: {
+              temperature: 0.45,
+              maxOutputTokens: 700,
+              thinkingConfig: { thinkingBudget: 0 }
+            }
           }),
-          signal: AbortSignal.timeout(7500)
+          signal: AbortSignal.timeout(8500)
         });
         if (gemRes.ok) {
           const gData = await gemRes.json();
@@ -1947,10 +1951,19 @@ Si l'audio est vide, inaudible ou juste du bruit ambiant, renvoie {"silentRetry"
                 { inline_data: { mime_type: safeMime, data: audioBase64 } }
               ]
             }],
-            generationConfig: { temperature: 0.35, maxOutputTokens: 400, responseMimeType: 'application/json' }
+            generationConfig: {
+              temperature: 0.35,
+              maxOutputTokens: 800,
+              responseMimeType: 'application/json',
+              thinkingConfig: { thinkingBudget: 0 }
+            }
           }),
-          signal: AbortSignal.timeout(10000)
+          signal: AbortSignal.timeout(12000)
         });
+        if (!gemRes.ok) {
+          const gemErrBody = await gemRes.text().catch(() => '');
+          console.warn(`[Gemini Native Audio] HTTP ${gemRes.status} : ${gemErrBody.slice(0, 180)}`);
+        }
         if (gemRes.ok) {
           const gData = await gemRes.json();
           const rawJson = (gData.candidates?.[0]?.content?.parts?.[0]?.text || '').trim();
@@ -2066,16 +2079,12 @@ Si l'audio est vide, inaudible ou juste du bruit ambiant, renvoie {"silentRetry"
       });
     }
 
-    const fbLang = detectTurnLanguage(transcript, lang, history);
+    const localFallback = resolveLocalExpertReply(transcript, lang, history);
     return res.json({
       transcript,
       decodedText: transcript,
-      replyLang: fbLang,
-      response: fbLang === 'en'
-        ? "Could you clarify your question about SenMutuelles health coverage?"
-        : fbLang === 'wo'
-          ? "Dégguma ko bu baax. Waxal ndank ci mutuelle bi, tarifs yi, hôpitaux yi, pharmacie walla maternité."
-          : "Pouvez-vous préciser votre question sur SenMutuelles ?"
+      replyLang: localFallback.replyLang,
+      response: localFallback.response
     });
   } catch (err) {
     console.error('[Chatbot Voice ASR Error]', err.message);
@@ -2083,106 +2092,109 @@ Si l'audio est vide, inaudible ou juste du bruit ambiant, renvoie {"silentRetry"
   }
 });
 
+// ── MOTEUR DE CONNAISSANCES EXPERT LOCAL (FR + WOLOF) — partagé écrit + vocal ──
+function resolveLocalExpertReply(userMessageToProcess, lang, history = []) {
+  const msg = String(userMessageToProcess || '').toLowerCase();
+  const pickVariant = (variants) => variants[Math.floor(Math.random() * variants.length)];
+  const localLang = detectTurnLanguage(userMessageToProcess, lang, history);
+  let reply = '';
+
+  if (localLang === 'wo') {
+    if (/(d[ée]gg\s+nga\s+wolof|degg\s+nga\s+wolof|degi\s+nga\s+(wolof|waraf)|wax\s+wolof|parle[sz]?[- ]?tu?\s+wolof|m[eë]n\s+nga\s+wolof|dingawolof)/i.test(msg)) {
+      reply = "Waaw, dégg naa wolof bu baax ! Man la Zahara, sa conseillère ci SenMutuelles. Wax ma li nga bëgg xam ci couverture maladie (CMU, CSU, IPM), tarifs, hôpitaux, pharmacie walla maternité.";
+    } else if (/(ipm|pr[ée]voyance|entreprise|salari[ée]|ligg[ée]eykat)/i.test(msg)) {
+      reply = "IPM mooy couverture maladie bu liggéeykatu entreprises yi. Soo nekkul ci IPM, mutuelle de santé communautaire (CSU / CMU) ci SenMutuelles dafa ubbiku ci ñépp ci 4 500 FCFA rekk ci at mi, ak prise en charge 80 % ba 100 % ci hôpitaux yi.";
+    } else if (/(csu|cmu|couverture\s+(sant|sanit|malad)|w[ée]r[- ]?gi[- ]?yaram|wergu\s*yaram)/i.test(msg)) {
+      reply = "CSU walla CMU mooy Couverture Sanitaire Universelle ci Sénégal. Ak SenMutuelles, 4 500 FCFA rekk ci at mi, dafa lay may prise en charge 80 % ba 100 % ci hôpitaux agréés yi, genn-wàll bi (50 %) ci garab yi ci pharmacie, ak 100 % gratuité ci maternité.";
+    } else if (/(maternit|jur|bir|ëmb|eumb|omba|enceinte|w[eë]sin|wessine|cpn|pev|vaccin|liir|b[ée]b[ée])/i.test(msg)) {
+      reply = "Jigéen bu ëmb boo bokkee ci mutuelle bi, sa suivi grossesse ak sa wësin lépp 100 % gratuit la, doo fay dara. CPN yi, kit d'accouchement bi, fer ak vaccins xale bi yépp 0 FCFA lañu.";
+    } else if (/(prise\s+en\s+charge|garantie|h[ôo]pit(al|aux)|opit(aal|al)|lopital|fajukaay|fadjoukay|faju|fadjou|chirurgie|fann|dantec|principal|abass\s*ndao|dalal\s*jamm|op[ée]ration|devis|clinique|feebar|febar)/i.test(msg)) {
+      reply = "Hôpitaux agréés yi ci Dakar ñooy Hôpital Principal, CHU de Fann, Le Dantec, Abass Ndao ak Dalal Jamm. Lettre de garantie bi dafay fay 80 % ba 100 % ci say frais d'hospitalisation ak consultation.";
+    } else if (/(pharmacie|farmasi|garab|garap|m[ée]dicament|ordonnance|bon\s+de\s+commande|officine)/i.test(msg)) {
+      reply = "Ci pharmacie agréée, bon de commande bi (48 h) dafay fay genn-wàll bi (50 %) ci garab génériques essentiels yi nekk ci sa ordonnance. Pharmacien bi day scanner sa carte QR ci saa si ngir nga fay 50 % bi rekk.";
+    } else if (/(r[ée]er|rer|perdu|pin|code|mot\s+de\s+passe|oubli[ée]|fatte)/i.test(msg)) {
+      reply = "Amul benn jafe-jafe. Soo fattee sa code d'accès walla sa carte réer, jokkool ak agent MSD bu sa mutuelle ngir mu jox la code temporaire 24 h walla mu rééditer sa carte QR ci saa si.";
+    } else if (/(ayant|enfant|mineur|xale|khale|doom|dom|njaboot|diabot|famille)/i.test(msg)) {
+      reply = "Say xale yu amagul 18 at dañuy rattaché direct ci sa carte CSU. Boo scanner sa QR code, seen tur ak seen droits pédiatrie dañuy feeñ ci saa si.";
+    } else if (/(fay|fey|cotisation|tarif|prix|ñata|ñaata|niata|gnata|nyata|combien|xaalis|khaliss|wave|orange\s*money|4\s*500|4500)/i.test(msg)) {
+      reply = "Yomb na lool : formule individuelle bi 4 500 FCFA la ci at mi (1 000 FCFA carte bi ak 3 500 FCFA cotisation bi). Formule familiale bi 1 000 FCFA carte njiitu kër gi ak 3 500 FCFA ci nit ku nekk. Mën nga fay ci Wave walla Orange Money.";
+    } else if (/(parrain|dimbali|dimbale|d[ée]muni|solidaire)/i.test(msg)) {
+      reply = "Parrainage solidaire bi 4 500 FCFA la ci at mi ngir nga mën a fayal mutuelle de santé nit bu néew doole ci Sénégal.";
+    } else if (/(él[èe]ve|eleve|daara|talib[ée]|ecole|[ée]cole|ndongo)/i.test(msg)) {
+      reply = "CSU élèves ak daaras 1 000 FCFA rekk la ci at mi ngir ndongo bu nekk am couverture maladie bu mat.";
+    } else if (/(suspend|bloqu|d[ée]bloqu|r[ée]gularis|10\s*500|10500)/i.test(msg)) {
+      reply = "Boo amee carte bu suspendu, mën nga ko régulariser ci 10 500 FCFA ci Wave walla Orange Money ngir say droits dellusi ci saa si.";
+    } else if (/(t[ée]l[ée]m[ée]decine|vid[ée]o|wideo|docteur|doktoor|m[ée]decin|visio)/i.test(msg)) {
+      reply = "Télémédecine bi dafay jokkoo ak doktoor agréé ci vidéo HD. Doktoor bi mën na la bindal ordonnance numérique ci saa si.";
+    } else if (/(bokk|bokke|baboku|boku\s+si|bindu|binndou|adh[ée]r|inscri|nouvelle\s+adh)/i.test(msg)) {
+      reply = "Ngir bokk ci mutuelle bi, demal ci Services en ligne, Nouvelle adhésion. Bindal sa tur, dugal sa photo ak sa CNI, te fay 4 500 FCFA ci Wave walla Orange Money.";
+    } else if (/(mutuelle|mutuelu|fan\s+la|adresse|cartographie|dakar|ndakaaru|d[ée]partement)/i.test(msg)) {
+      reply = "SenMutuelles dafa am mutuelles ci communes ak départements yi ci Dakar (Plateau, Médina, Pikine, Guédiawaye, Keur Massar, Rufisque). Xoolal carte interactive bi ci onglet Cartographie.";
+    } else if (/(j[eë]r[eë]j[eë]f|jerejef|dieuredieuf|merci)/i.test(msg)) {
+      reply = "Jërëjëf sa mbokk ! Ci sa loxo laa nekk saa su nekk ci SenMutuelles. Yàlla na la Yàlla may wér !";
+    } else if (/(ba\s+beneen|au\s+revoir|bonne\s+journ|bonne\s+soir)/i.test(msg)) {
+      reply = "Ba beneen yoon ! Yàlla na jàmm yàgg. Saa soo soxlaa ndimbal ci sa mutuelle, dellusil rekk.";
+    } else if (/(salaam|naka|bonjour|salamaalekum|asalaam|nanga\s*def|nangadef|no\s+def|jamm\s+rekk|diam\s+rek)/i.test(msg)) {
+      reply = pickVariant([
+        "Salamaalekum ! Màngi fi rekk alxandulillaah. Man la Zahara, conseillère bu SenMutuelles. Lan laa la mënee dimbali tey ci sa wér-gi-yaram ?",
+        "Asalaa maalekum, dalal ak jàmm ! Man la Zahara ci SenMutuelles. Lan nga bëgg xam tey : CMU, IPM, tarifs, garab walla hôpitaux ?",
+        "Nanga def, jàmm rekk ! Man la Zahara bu SenMutuelles. Wax ma li nga soxla ci sa couverture maladie tey."
+      ]);
+    } else {
+      reply = pickVariant([
+        "Jërëjëf ci sa laaj ! Man la Zahara bu SenMutuelles. Mën nga ma laaj ci tarifs (4 500 FCFA), CMU/CSU ak IPM, prise en charge hôpitaux (80 %), pharmacie (50 %) walla maternité gratuite (100 %).",
+        "Màngi lay déglu bu baax ! Wax ma li nga bëgg xam ci mutuelle de santé, tarifs yi, garab yi walla hôpitaux agréés yi, ma tontu la ci lu leer."
+      ]);
+    }
+  } else {
+    if (/(ipm|pr[ée]voyance|entreprise|salari[ée])/i.test(msg)) {
+      reply = "L'IPM (Institution de Prévoyance Maladie) couvre les salariés déclarés en entreprise, tandis que les mutuelles de santé communautaires (CSU / CMU) sur SenMutuelles sont ouvertes à toute personne au Sénégal dès 4 500 FCFA par an.";
+    } else if (/(csu|cmu|couverture\s+(sant|sanit|malad))/i.test(msg)) {
+      reply = "La Couverture Sanitaire Universelle (CSU / CMU) sur SenMutuelles coûte 4 500 FCFA par an et offre une prise en charge de 80 % à 100 % dans les hôpitaux publics agréés, 50 % en pharmacie et 100 % de gratuité en maternité.";
+    } else if (/(maternit|enceinte|accouchement|cpn|pev|vaccin|b[ée]b[ée]|grossesse)/i.test(msg)) {
+      reply = "Le Programme Gratuité Maternité offre une prise en charge à 100 % : consultations prénatales (CPN 1 à 4), accouchement, kit d'accouchement, fer/acide folique et vaccins PEV du nourrisson gratuits.";
+    } else if (/(prise\s+en\s+charge|garantie|h[ôo]pit(al|aux)|chirurgie|op[ée]ration|fann|dantec|principal|abass\s*ndao|dalal\s*jamm|devis|clinique|structure|agr[ée]+)/i.test(msg)) {
+      reply = "Les hôpitaux agréés incluent l'Hôpital Principal de Dakar, le CHU de Fann, l'Hôpital Aristide Le Dantec, le CHU Abass Ndao et l'Hôpital Dalal Jamm, pris en charge à 80 % à 100 % sur lettre de garantie.";
+    } else if (/(pharmacie|m[ée]dicament|ordonnance|bon\s+de\s+commande|50%|officine)/i.test(msg)) {
+      reply = "Les bons de commande pharmacie (valables 48 h) couvrent 50 % de vos médicaments essentiels génériques sur ordonnance. Le pharmacien scanne votre QR code et applique immédiatement la réduction.";
+    } else if (/(ayant|enfant|mineur|famille|fils|fille)/i.test(msg)) {
+      reply = "Vos enfants mineurs de moins de 18 ans sont rattachés directement à votre carte CSU et apparaissent automatiquement au scan de votre QR code avec prise en charge pédiatrique.";
+    } else if (/(tarif|prix|combien|cotisation|frais|co[ûu]t|wave|orange\s*money|4\s*500|4500)/i.test(msg)) {
+      reply = "Les tarifs officiels sont de 4 500 FCFA par an en formule individuelle (1 000 FCFA la carte plus 3 500 FCFA de cotisation) et 3 500 FCFA par membre supplémentaire en formule familiale, payables par Wave ou Orange Money.";
+    } else if (/(parrain|d[ée]muni|solidaire|offrir)/i.test(msg)) {
+      reply = "Le parrainage solidaire (4 500 FCFA par bénéficiaire) vous permet d'offrir une couverture santé annuelle complète à une personne ou famille vulnérable.";
+    } else if (/(él[èe]ve|eleve|daara|[ée]cole|talib[ée]|scolaire)/i.test(msg)) {
+      reply = "Le programme CSU élèves et daaras propose un tarif subventionné de 1 000 FCFA par élève ou talibé par an pour une couverture médicale complète.";
+    } else if (/(suspend|bloqu|d[ée]bloqu|r[ée]gularis|10\s*500|10500)/i.test(msg)) {
+      reply = "En cas de carte suspendue, une régularisation de 10 500 FCFA via Wave ou Orange Money réactive immédiatement vos droits tiers-payant en pharmacie et à l'hôpital.";
+    } else if (/(t[ée]l[ée]m[ée]decine|vid[ée]o|m[ée]decin|docteur|visio|t[ée]l[ée]consult)/i.test(msg)) {
+      reply = "La télémédecine vous met en relation directe en vidéo HD avec nos médecins agréés, qui peuvent vous délivrer une ordonnance électronique immédiate.";
+    } else if (/(adh[ée]r|inscri|comment\s+faire|adh[ée]sion|[ée]tapes|rejoindre)/i.test(msg)) {
+      reply = "Pour adhérer, rendez-vous dans Services en ligne puis Nouvelle adhésion : choisissez votre mutuelle, saisissez vos informations avec photo d'identité et réglez via Wave ou Orange Money.";
+    } else if (/(mutuelle|adresse|o[ùu]|localisation|d[ée]partement|dakar|cartographie)/i.test(msg)) {
+      reply = "SenMutuelles couvre les communes et départements de Dakar (Plateau, Médina, Pikine, Guédiawaye, Keur Massar, Rufisque). Consultez l'onglet Cartographie pour trouver la mutuelle la plus proche.";
+    } else if (/(bonjour|salut|bonsoir|qui\s+es[- ]tu|pr[ée]sente|zahara)/i.test(msg)) {
+      reply = pickVariant([
+        "Bonjour ! Je suis Zahara, votre conseillère SenMutuelles. Comment puis-je vous aider aujourd'hui ?",
+        "Bonjour et bienvenue ! Zahara à votre écoute pour votre couverture maladie (CMU, CSU, IPM), vos tarifs, hôpitaux ou pharmacie. Que souhaitez-vous savoir ?"
+      ]);
+    } else {
+      reply = pickVariant([
+        "Je suis Zahara, votre conseillère SenMutuelles. Je peux vous renseigner sur les tarifs (4 500 FCFA/an), la CMU/CSU et les IPM, les hôpitaux agréés (80 %), la pharmacie (50 %) ou la maternité gratuite (100 %).",
+        "Je suis à votre écoute ! Dites-moi si votre question porte sur l'adhésion, les hôpitaux agréés, vos médicaments en pharmacie (50 %) ou la maternité."
+      ]);
+    }
+  }
+  return { response: reply, replyLang: localLang };
+}
+
 app.post('/api/chatbot', validate(chatbotSchema), async (req, res) => {
   try {
     const { message, lang, history, isVoiceInput } = req.body;
     const direct = await resolveChatbotReply({ message, lang, history, isVoiceInput });
     if (direct) return res.json(direct);
-    const userMessageToProcess = message;
-
-    // ── MOTEUR DE CONNAISSANCES EXPERT LOCAL INTELlIGENT (RAG / NLP) ──
-    const msg = (typeof userMessageToProcess !== 'undefined' ? userMessageToProcess : message).toLowerCase();
-    let reply = '';
-    // Variations aléatoires pour les réponses les plus sollicitées (anti-répétition)
-    const pickVariant = (variants) => variants[Math.floor(Math.random() * variants.length)];
-
-    const localLang = detectTurnLanguage(userMessageToProcess, lang, history);
-    if (localLang === 'wo') {
-      // WOLOF KNOWLEDGE ENGINE — compréhension complète du Wolof de Dakar (avec ou sans accents)
-      if (/(d[ée]gg\s+nga\s+wolof|degg\s+nga\s+wolof|wax\s+wolof|parle[sz]?[- ]?tu?\s+wolof|m[eë]n\s+nga\s+wolof|dingawolof)/i.test(msg)) {
-        reply = "Waaw, dégg naa wolof bu baax ! Man la Zahara, sa conseillère ci SenMutuelles. Wax ma li nga bëgg xam ci couverture maladie (CMU, CSU, IPM), tarifs, hôpitaux, pharmacie walla maternité.";
-      } else if (/(ipm|pr[ée]voyance|entreprise|salari[ée]|ligg[ée]eykat)/i.test(msg)) {
-        reply = "IPM mooy couverture maladie bu liggéeykatu entreprises yi. Soo nekkul ci IPM, mutuelle de santé communautaire (CSU / CMU) ci SenMutuelles dafa ubbiku ci ñépp ci 4 500 FCFA rekk ci at mi, ak prise en charge 80 % ba 100 % ci hôpitaux yi.";
-      } else if (/(csu|cmu|couverture\s+(sant|sanit|malad)|w[ée]r[- ]?gi[- ]?yaram|wergu\s*yaram)/i.test(msg)) {
-        reply = "CSU walla CMU mooy Couverture Sanitaire Universelle ci Sénégal. Ak SenMutuelles, 4 500 FCFA rekk ci at mi, dafa lay may prise en charge 80 % ba 100 % ci hôpitaux agréés yi, genn-wàll bi (50 %) ci garab yi ci pharmacie, ak 100 % gratuité ci maternité.";
-      } else if (/(maternit|jur|bir|ëmb|eumb|omba|enceinte|w[eë]sin|wessine|cpn|pev|vaccin|liir|b[ée]b[ée])/i.test(msg)) {
-        reply = "Jigéen bu ëmb boo bokkee ci mutuelle bi, sa suivi grossesse ak sa wësin lépp 100 % gratuit la, doo fay dara. CPN yi, kit d'accouchement bi, fer ak vaccins xale bi yépp 0 FCFA lañu.";
-      } else if (/(prise\s+en\s+charge|garantie|h[ôo]pit(al|aux)|opit(aal|al)|lopital|fajukaay|fadjoukay|faju|fadjou|chirurgie|fann|dantec|principal|abass\s*ndao|dalal\s*jamm|op[ée]ration|devis|clinique|feebar|febar)/i.test(msg)) {
-        reply = "Hôpitaux agréés yi ci Dakar ñooy Hôpital Principal, CHU de Fann, Le Dantec, Abass Ndao ak Dalal Jamm. Lettre de garantie bi dafay fay 80 % ba 100 % ci say frais d'hospitalisation ak consultation.";
-      } else if (/(pharmacie|farmasi|garab|garap|m[ée]dicament|ordonnance|bon\s+de\s+commande|officine)/i.test(msg)) {
-        reply = "Ci pharmacie agréée, bon de commande bi (48 h) dafay fay genn-wàll bi (50 %) ci garab génériques essentiels yi nekk ci sa ordonnance. Pharmacien bi day scanner sa carte QR ci saa si ngir nga fay 50 % bi rekk.";
-      } else if (/(r[ée]er|rer|perdu|pin|code|mot\s+de\s+passe|oubli[ée]|fatte)/i.test(msg)) {
-        reply = "Amul benn jafe-jafe. Soo fattee sa code d'accès walla sa carte réer, jokkool ak agent MSD bu sa mutuelle ngir mu jox la code temporaire 24 h walla mu rééditer sa carte QR ci saa si.";
-      } else if (/(ayant|enfant|mineur|xale|khale|doom|dom|njaboot|diabot|famille)/i.test(msg)) {
-        reply = "Say xale yu amagul 18 at dañuy rattaché direct ci sa carte CSU. Boo scanner sa QR code, seen tur ak seen droits pédiatrie dañuy feeñ ci saa si.";
-      } else if (/(fay|fey|cotisation|tarif|prix|ñata|ñaata|niata|gnata|nyata|combien|xaalis|khaliss|wave|orange\s*money|4\s*500|4500)/i.test(msg)) {
-        reply = "Yomb na lool : formule individuelle bi 4 500 FCFA la ci at mi (1 000 FCFA carte bi ak 3 500 FCFA cotisation bi). Formule familiale bi 1 000 FCFA carte njiitu kër gi ak 3 500 FCFA ci nit ku nekk. Mën nga fay ci Wave walla Orange Money.";
-      } else if (/(parrain|dimbali|dimbale|d[ée]muni|solidaire)/i.test(msg)) {
-        reply = "Parrainage solidaire bi 4 500 FCFA la ci at mi ngir nga mën a fayal mutuelle de santé nit bu néew doole ci Sénégal.";
-      } else if (/(él[èe]ve|eleve|daara|talib[ée]|ecole|[ée]cole|ndongo)/i.test(msg)) {
-        reply = "CSU élèves ak daaras 1 000 FCFA rekk la ci at mi ngir ndongo bu nekk am couverture maladie bu mat.";
-      } else if (/(suspend|bloqu|d[ée]bloqu|r[ée]gularis|10\s*500|10500)/i.test(msg)) {
-        reply = "Boo amee carte bu suspendu, mën nga ko régulariser ci 10 500 FCFA ci Wave walla Orange Money ngir say droits dellusi ci saa si.";
-      } else if (/(t[ée]l[ée]m[ée]decine|vid[ée]o|wideo|docteur|doktoor|m[ée]decin|visio)/i.test(msg)) {
-        reply = "Télémédecine bi dafay jokkoo ak doktoor agréé ci vidéo HD. Doktoor bi mën na la bindal ordonnance numérique ci saa si.";
-      } else if (/(bokk|bokke|bindu|binndou|adh[ée]r|inscri|nouvelle\s+adh)/i.test(msg)) {
-        reply = "Ngir bokk ci mutuelle bi, demal ci Services en ligne, Nouvelle adhésion. Bindal sa tur, dugal sa photo ak sa CNI, te fay 4 500 FCFA ci Wave walla Orange Money.";
-      } else if (/(mutuelle|fan\s+la|adresse|cartographie|dakar|ndakaaru|d[ée]partement)/i.test(msg)) {
-        reply = "SenMutuelles dafa am mutuelles ci communes ak départements yi ci Dakar (Plateau, Médina, Pikine, Guédiawaye, Keur Massar, Rufisque). Xoolal carte interactive bi ci onglet Cartographie.";
-      } else if (/(j[eë]r[eë]j[eë]f|jerejef|dieuredieuf|merci)/i.test(msg)) {
-        reply = "Jërëjëf sa mbokk ! Ci sa loxo laa nekk saa su nekk ci SenMutuelles. Yàlla na la Yàlla may wér !";
-      } else if (/(ba\s+beneen|au\s+revoir|bonne\s+journ|bonne\s+soir)/i.test(msg)) {
-        reply = "Ba beneen yoon ! Yàlla na jàmm yàgg. Saa soo soxlaa ndimbal ci sa mutuelle, dellusil rekk.";
-      } else if (/(salaam|naka|bonjour|salamaalekum|asalaam|nanga\s*def|nangadef|no\s+def|jamm\s+rekk|diam\s+rek)/i.test(msg)) {
-        reply = pickVariant([
-          "Salamaalekum ! Màngi fi rekk alxandulillaah. Man la Zahara, conseillère bu SenMutuelles. Lan laa la mënee dimbali tey ci sa wér-gi-yaram ?",
-          "Asalaa maalekum, dalal ak jàmm ! Man la Zahara ci SenMutuelles. Lan nga bëgg xam tey : CMU, IPM, tarifs, garab walla hôpitaux ?",
-          "Nanga def, jàmm rekk ! Man la Zahara bu SenMutuelles. Wax ma li nga soxla ci sa couverture maladie tey."
-        ]);
-      } else {
-        reply = pickVariant([
-          "Jërëjëf ci sa laaj ! Man la Zahara bu SenMutuelles. Mën nga ma laaj ci tarifs (4 500 FCFA), CMU/CSU ak IPM, prise en charge hôpitaux (80 %), pharmacie (50 %) walla maternité gratuite (100 %).",
-          "Màngi lay déglu bu baax ! Wax ma li nga bëgg xam ci mutuelle de santé, tarifs yi, garab yi walla hôpitaux agréés yi, ma tontu la ci lu leer."
-        ]);
-      }
-    } else {
-      // FRENCH KNOWLEDGE ENGINE — regex tolérantes pluriels/accents
-      if (/(maternit|enceinte|accouchement|cpn|pev|vaccin|b[ée]b[ée]|grossesse)/i.test(msg)) {
-        reply = "Le Programme Gratuité Maternité & BSF offre une prise en charge à 100% CSU : consultations prénatales (CPN 1 à 4), accouchement, kit d'accouchement, fer/acide folique et vaccins PEV du nourrisson gratuits.";
-      } else if (/(garantie|h[ôo]pit(al|aux)|chirurgie|op[ée]ration|fann|dantec|principal|abass\s*ndao|dalal\s*jamm|devis|clinique|structure|agr[ée]+)/i.test(msg)) {
-        reply = "Les hôpitaux agréés UNAMUSC incluent l'Hôpital Principal de Dakar, le CHU de Fann, l'Hôpital Aristide Le Dantec, le CHU Abass Ndao et l'Hôpital Dalal Jamm, pris en charge à 80% sur Lettre de Garantie.";
-      } else if (/(pharmacie|m[ée]dicament|ordonnance|bon\s+de\s+commande|50%|officine)/i.test(msg)) {
-        reply = "Les Bons de Commande Pharmacie (valables 48h) couvrent 50% de vos médicaments essentiels génériques sur ordonnance. Le pharmacien scanne votre QR Code CSU et applique immédiatement la réduction.";
-      } else if (/(ayant|enfant|mineur|famille|fils|fille)/i.test(msg)) {
-        reply = "Vos enfants mineurs de moins de 18 ans sont rattachés directement à votre carte CSU et apparaissent automatiquement au scan de votre QR Code avec prise en charge pédiatrique.";
-      } else if (/(tarif|prix|combien|cotisation|frais|co[ûu]t|4\s*500|4500)/i.test(msg)) {
-        reply = "Les tarifs officiels UNAMUSC sont de 4 500 FCFA par an en formule individuelle (1 000 FCFA la carte plus 3 500 FCFA de cotisation) et 3 500 FCFA par membre supplémentaire en formule familiale, payables par Wave ou Orange Money.";
-      } else if (/(parrain|d[ée]muni|solidaire|offrir)/i.test(msg)) {
-        reply = "Le Parrainage Solidaire CSU (4 500 FCFA par bénéficiaire) vous permet d'offrir une couverture santé annuelle complète à une personne ou famille vulnérable.";
-      } else if (/(él[èe]ve|eleve|daara|[ée]cole|talib[ée]|scolaire)/i.test(msg)) {
-        reply = "Le programme CSU Élèves et Daaras propose un tarif subventionné de 1 000 FCFA par élève ou talibé par an pour une couverture médicale complète.";
-      } else if (/(suspend|bloqu|d[ée]bloqu|r[ée]gularis|10\s*500|10500)/i.test(msg)) {
-        reply = "En cas de carte suspendue, une régularisation de 10 500 FCFA via Wave ou Orange Money réactive immédiatement vos droits Tiers-Payant en pharmacie et à l'hôpital.";
-      } else if (/(t[ée]l[ée]m[ée]decine|vid[ée]o|m[ée]decin|docteur|visio|t[ée]l[ée]consult)/i.test(msg)) {
-        reply = "La Télémédecine WebRTC vous met en relation directe en vidéo HD avec nos médecins agréés, qui peuvent vous délivrer une ordonnance électronique immédiate.";
-      } else if (/(adh[ée]r|inscri|comment\s+faire|adh[ée]sion|[ée]tapes|rejoindre)/i.test(msg)) {
-        reply = "Pour adhérer, rendez-vous dans Services en ligne puis Nouvelle adhésion : choisissez votre mutuelle, saisissez vos informations avec photo d'identité et réglez via Wave ou Orange Money.";
-      } else if (/(mutuelle|adresse|o[ùu]|localisation|d[ée]partement|dakar|cartographie)/i.test(msg)) {
-        reply = "L'UNAMUSC couvre toutes les communes et départements de Dakar (Plateau, Médina, Pikine, Guédiawaye, Keur Massar, Rufisque...). Consultez l'onglet Cartographie pour trouver la mutuelle la plus proche.";
-      } else if (/(bonjour|salut|bonsoir|qui\s+es[- ]tu|pr[ée]sente)/i.test(msg)) {
-        reply = pickVariant([
-          "Bonjour ! Je suis Zahara, l'assistante virtuelle officielle de SenMutuelles. Comment puis-je vous aider aujourd'hui ?",
-          "Bonjour et bienvenue ! Zahara à votre écoute pour votre couverture santé UNAMUSC : tarifs, hôpitaux, pharmacie ou téléconsultation. Que souhaitez-vous savoir ?"
-        ]);
-      } else {
-        reply = pickVariant([
-          "Je suis Zahara, votre conseillère SenMutuelles. Je peux vous renseigner sur les tarifs (4 500 FCFA/an), les hôpitaux agréés (80%), la pharmacie (50%), la maternité gratuite (100%) ou la télémédecine. Quel sujet vous intéresse ?",
-          "Je suis là pour vous accompagner ! Dites-moi si votre question porte sur l'adhésion, les hôpitaux agréés, vos médicaments en pharmacie (50%) ou la maternité."
-        ]);
-      }
-    }
-
-    res.json({ response: reply, replyLang: localLang, decodedText: (typeof userMessageToProcess !== 'undefined' && userMessageToProcess !== message) ? userMessageToProcess : undefined });
+    const local = resolveLocalExpertReply(message, lang, history);
+    res.json({ response: local.response, replyLang: local.replyLang });
   } catch (err) {
     console.error('Erreur lors du chatbot :', err);
     res.status(500).json({ error: 'Erreur interne du chatbot' });
