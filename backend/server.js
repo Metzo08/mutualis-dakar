@@ -1829,7 +1829,8 @@ RÈGLES STRICTES :
             return { response: rawText, replyLang };
           }
         } else {
-          console.warn(`[Chatbot Gemini] HTTP ${gemRes.status} -> bascule Groq`);
+          const gErr = await gemRes.text().catch(() => '');
+          console.warn(`[Chatbot Gemini] HTTP ${gemRes.status} (${gErr.slice(0, 160)}) -> bascule Groq`);
         }
       } catch (gemErr) {
         console.warn('[Chatbot Gemini] Repli Groq :', gemErr.message);
@@ -2171,7 +2172,7 @@ function resolveLocalExpertReply(userMessageToProcess, lang, history = []) {
       reply = "La télémédecine vous met en relation directe en vidéo HD avec nos médecins agréés, qui peuvent vous délivrer une ordonnance électronique immédiate.";
     } else if (/(adh[ée]r|inscri|comment\s+faire|adh[ée]sion|[ée]tapes|rejoindre)/i.test(msg)) {
       reply = "Pour adhérer, rendez-vous dans Services en ligne puis Nouvelle adhésion : choisissez votre mutuelle, saisissez vos informations avec photo d'identité et réglez via Wave ou Orange Money.";
-    } else if (/(mutuelle|adresse|o[ùu]|localisation|d[ée]partement|dakar|cartographie)/i.test(msg)) {
+    } else if (/(o[ùu]\s+(se\s+trouve|trouver|est)|adresse|localisation|si[èe]ge|agence|cartographie|d[ée]partement|commune)/i.test(msg)) {
       reply = "SenMutuelles couvre les communes et départements de Dakar (Plateau, Médina, Pikine, Guédiawaye, Keur Massar, Rufisque). Consultez l'onglet Cartographie pour trouver la mutuelle la plus proche.";
     } else if (/(bonjour|salut|bonsoir|qui\s+es[- ]tu|pr[ée]sente|zahara)/i.test(msg)) {
       reply = pickVariant([
