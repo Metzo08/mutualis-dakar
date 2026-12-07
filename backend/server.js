@@ -1779,7 +1779,9 @@ RÈGLES STRICTES :
 
     const groqUserContent = hasDualAsr
       ? `Transcription vocale (Whisper) : "${whisperText}"\nTranscription Wolof (HuBERT) : "${hubertText}"`
-      : message;
+      : (isVoiceInput && speaksWolof)
+        ? `Message vocal d'un usager parlant Wolof de Dakar (transcription phonétique parfois imparfaite : "${message}"). Comprends son intention réelle sur SenMutuelles (tarifs, adhésion, CMU/CSU, IPM, hôpitaux, pharmacie, maternité, salutation) et réponds-lui directement en vrai Wolof de Dakar clair et naturel.`
+        : message;
 
     const cleanLlmText = (txt) => String(txt || '')
       .replace(/<think>[\s\S]*?<\/think>/gi, '')
@@ -2062,7 +2064,7 @@ Si l'audio est vide, inaudible ou juste du bruit ambiant, renvoie {"silentRetry"
       });
     }
 
-    const fbLang = detectTurnLanguage(transcript, lang);
+    const fbLang = detectTurnLanguage(transcript, lang, history);
     return res.json({
       transcript,
       decodedText: transcript,
@@ -2070,7 +2072,7 @@ Si l'audio est vide, inaudible ou juste du bruit ambiant, renvoie {"silentRetry"
       response: fbLang === 'en'
         ? "Could you clarify your question about SenMutuelles health coverage?"
         : fbLang === 'wo'
-          ? "Dégguma bu baax sa wax ji. Mën nga ma laaj ci wallu tarifs, hôpitaux, pharmacie, maternité walla CSU. Lan nga bëgg xam ?"
+          ? `Dégg naa : « ${transcript.slice(0, 60)} ». Mën nga waxaat ci lu gën a leer walla laaj ma ci tarifs, CMU/IPM, hôpitaux, pharmacie walla maternité ?`
           : "Pouvez-vous préciser votre question sur SenMutuelles ?"
     });
   } catch (err) {

@@ -364,8 +364,14 @@ export async function speakCleanText(textToSpeak, lang = 'fr', onStart = null, o
     if (ok && thisSeq === currentSpeechSeq) return;
   }
 
-  // Repli navigateur (Français, Anglais ET Wolof phonétique anti-nasalisation) : zéro silence garanti
+  // Repli navigateur STRICTEMENT réservé au Français/Anglais :
+  // INTERDIT en Wolof (la voix française robotique de Windows/Chrome massacre le Wolof !)
   if (thisSeq === currentSpeechSeq) {
+    if (isWolof) {
+      console.warn('[TTS Wolof] Service wolof-tts indisponible : pas de repli robotique français.');
+      if (onEnd) onEnd();
+      return;
+    }
     speakViaBrowserFallback(cleanedText, lang, thisSeq, onStart, onEnd);
   }
 }
