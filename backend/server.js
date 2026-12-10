@@ -1650,7 +1650,7 @@ async function resolveChatbotReply({ message, lang, history, isVoiceInput, whisp
     // 7. Parrainage solidaire
     if (/(parrain|parrenaj|d[ée]muni|solidaire)/i.test(cleanW)) {
       return {
-        response: "Parrainage solidaire bi 4 500 FCFA la ci at mi ngir nga mën a fayal mutuelle de santé nit bu néew doole ci Sénégal.",
+        response: "Parrainage solidaire bi diourome nieutt temerr (4 500 FCFA) la ci at mi ngir nga mën a fayal mutuelle de santé nit bu néew doole ci Sénégal.",
         replyLang: 'wo'
       };
     }
@@ -1686,7 +1686,7 @@ async function resolveChatbotReply({ message, lang, history, isVoiceInput, whisp
     // 12. Tarifs / Cotisations / Prix
     if (/(cotisation|cotizasyon|tarif|prix|ñata|ñaata|nyata|gnata|niata|combien|\bfay\b|\bfey\b|khaliss|xaalis|wave|orange\s*money|4\s*500|4500)/i.test(cleanW) && !/(adhes|adh[ée]r|inscri|\bbokk|\bbokke|\bbindu)/i.test(cleanW)) {
       return {
-        response: "Yomb na lool : formule individuelle bi 4 500 FCFA la ci at mi (1 000 FCFA carte bi ak 3 500 FCFA cotisation bi). Ngir njaboot gi, 1 000 FCFA carte njiitu kër gi ak 3 500 FCFA ci nit ku nekk. Mën nga fay ci Wave walla Orange Money.",
+        response: "Yomb na lool : formule individuelle bi diourome nieutt temerr (4 500 FCFA) la ci at mi (1 000 FCFA carte bi ak 3 500 FCFA cotisation bi). Ngir njaboot gi, 1 000 FCFA carte njiitu kër gi ak 3 500 FCFA ci nit ku nekk. Mën nga fay ci Wave walla Orange Money.",
         replyLang: 'wo'
       };
     }
@@ -2116,9 +2116,9 @@ function resolveLocalExpertReply(userMessageToProcess, lang, history = []) {
     } else if (/(ayant|enfant|mineur|xale|khale|doom|dom|njaboot|diabot|famille)/i.test(msg)) {
       reply = "Say xale yu amagul 18 at dañuy rattaché direct ci sa carte CSU. Boo scanner sa QR code, seen tur ak seen droits pédiatrie dañuy feeñ ci saa si.";
     } else if (/(fay|fey|cotisation|tarif|prix|ñata|ñaata|niata|gnata|nyata|combien|xaalis|khaliss|wave|orange\s*money|4\s*500|4500)/i.test(msg)) {
-      reply = "Yomb na lool : formule individuelle bi 4 500 FCFA la ci at mi (1 000 FCFA carte bi ak 3 500 FCFA cotisation bi). Formule familiale bi 1 000 FCFA carte njiitu kër gi ak 3 500 FCFA ci nit ku nekk. Mën nga fay ci Wave walla Orange Money.";
+      reply = "Yomb na lool : formule individuelle bi diourome nieutt temerr (4 500 FCFA) la ci at mi (1 000 FCFA carte bi ak 3 500 FCFA cotisation bi). Formule familiale bi 1 000 FCFA carte njiitu kër gi ak 3 500 FCFA ci nit ku nekk. Mën nga fay ci Wave walla Orange Money.";
     } else if (/(parrain|dimbali|dimbale|d[ée]muni|solidaire)/i.test(msg)) {
-      reply = "Parrainage solidaire bi 4 500 FCFA la ci at mi ngir nga mën a fayal mutuelle de santé nit bu néew doole ci Sénégal.";
+      reply = "Parrainage solidaire bi diourome nieutt temerr (4 500 FCFA) la ci at mi ngir nga mën a fayal mutuelle de santé nit bu néew doole ci Sénégal.";
     } else if (/(él[èe]ve|eleve|daara|talib[ée]|ecole|[ée]cole|ndongo)/i.test(msg)) {
       reply = "CSU élèves ak daaras 1 000 FCFA rekk la ci at mi ngir ndongo bu nekk am couverture maladie bu mat.";
     } else if (/(suspend|bloqu|d[ée]bloqu|r[ée]gularis|10\s*500|10500)/i.test(msg)) {
