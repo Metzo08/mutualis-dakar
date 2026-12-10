@@ -1,4 +1,5 @@
 import { getCardByCode, resolveCodeAlias, isLegacyCode } from '../utils/beneficiaryStore';
+import { syncOfflineCardsVault, cacheSingleVerifiedCard, lookupOfflineCard, getOfflineVaultMeta } from '../utils/offline';
 import jsQR from 'jsqr';
 import QRCode from 'qrcode';
 import React, { useState, useEffect } from 'react';
@@ -19,6 +20,37 @@ export default function VerifyCard({ setView = null, citizenUser = null, setCiti
   const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [isOfflineNow, setIsOfflineNow] = useState(() => (typeof navigator !== 'undefined' ? !navigator.onLine : false));
+  const [offlineMeta, setOfflineMeta] = useState(() => getOfflineVaultMeta());
+  const [offlineSyncing, setOfflineSyncing] = useState(false);
+
+  const refreshOfflineVault = async (force = false) => {
+    setOfflineSyncing(true);
+    try {
+      const apiBase = (typeof window !== 'undefined' && window.API_BASE_URL) ? window.API_BASE_URL : '';
+      const info = await syncOfflineCardsVault(apiBase, { force });
+      setOfflineMeta({ count: Number(info?.count || 0), syncedAt: info?.syncedAt || null });
+    } finally {
+      setOfflineSyncing(false);
+    }
+  };
+
+  useEffect(() => {
+    const onOnline = () => {
+      setIsOfflineNow(false);
+      refreshOfflineVault(true);
+    };
+    const onOffline = () => setIsOfflineNow(true);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    if (navigator.onLine) {
+      refreshOfflineVault(false);
+    }
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, []);
   // Données scolaires portées par le QR code de la carte (CMU-Élèves /
   // CMU-Daara). Elles ne sont PLUS imprimées sur le recto : l'agent les
   // lit ici, après scan. Absentes sur les cartes classiques.
@@ -1069,13 +1101,14 @@ export default function VerifyCard({ setView = null, citizenUser = null, setCiti
       }
     }
 
-    // 2. Recherche prioritaire dans le store local ET dans la base centrale backend (/api/cmu-card/:cmuNumber)
-    // Indispensable lors d'un scan QR sur smartphone (localStorage vide) pour charger tout l'espace mobile de l'assuré !
+    // 2. Recherche prioritaire dans le store local, la base centrale backend (/api/cmu-card/:cmuNumber)
+    // ET le coffre-fort chiffré hors-ligne (IndexedDB) pour fonctionner même sans connexion Internet !
     const storeCard = getCardByCode(target);
     const isGlobalSuspended = (localStorage.getItem('cmu-portal-mode') === 'citizen_suspended' || localStorage.getItem('cmu-cotisation-suspended') === 'true');
 
     let apiCard = null;
-    if (target) {
+    let apiNetworkFailed = !navigator.onLine;
+    if (target && navigator.onLine) {
       try {
         const apiBase = (typeof window !== 'undefined' && window.API_BASE_URL) ? window.API_BASE_URL : '';
         const res = await fetch(`${apiBase}/api/cmu-card/${encodeURIComponent(target)}`);
@@ -1083,16 +1116,28 @@ export default function VerifyCard({ setView = null, citizenUser = null, setCiti
           const data = await res.json();
           if (data && (data.firstName || data.cmuNumber)) {
             apiCard = data;
+            apiNetworkFailed = false;
+            cacheSingleVerifiedCard(data).catch(() => {});
           }
+        } else if (res.status === 404) {
+          apiNetworkFailed = false;
+        } else {
+          apiNetworkFailed = true;
         }
       } catch (apiErr) {
-        console.warn('[VerifyCard] Fallback local utilisé (API indisponible) :', apiErr?.message || apiErr);
+        apiNetworkFailed = true;
+        console.warn('[VerifyCard] Mode hors-ligne ou erreur réseau, repli sur coffre local :', apiErr?.message || apiErr);
       }
     }
 
+    let offlineCard = null;
+    if (!apiCard && !storeCard && target) {
+      offlineCard = await lookupOfflineCard(target);
+    }
+
     const mergedCard = apiCard
-      ? { ...(storeCard || {}), ...apiCard }
-      : storeCard;
+      ? { ...(storeCard || {}), ...apiCard, verifiedOffline: false }
+      : (storeCard || offlineCard);
 
     if (mergedCard && (mergedCard.firstName || mergedCard.lastName)) {
       let cleanFirst = (mergedCard.firstName || '').trim();
@@ -1102,7 +1147,7 @@ export default function VerifyCard({ setView = null, citizenUser = null, setCiti
       }
 
       const storedOverride = localStorage.getItem(`cmu-status-${mergedCard.cmuNumber}`);
-      const baseStatus = apiCard ? apiCard.status : (storedOverride || mergedCard.status || 'active');
+      const baseStatus = (apiCard || offlineCard) ? mergedCard.status : (storedOverride || mergedCard.status || 'active');
       const finalStatus = isGlobalSuspended ? 'suspended' : baseStatus;
       const isObservation = finalStatus === 'observation' || finalStatus === 'pending' || Boolean(mergedCard.inObservation);
       const finalValid = finalStatus === 'active' && mergedCard.cardStatus !== 'blocked';
@@ -1119,13 +1164,14 @@ export default function VerifyCard({ setView = null, citizenUser = null, setCiti
         observationDaysElapsed: obsElapsed,
         observationDaysRemaining: obsRem,
         valid: finalValid,
+        verifiedOffline: Boolean(!apiCard && (mergedCard.verifiedOffline || apiNetworkFailed || !navigator.onLine)),
         audioReminder: {
           subtitle: `Assuré : ${cleanFirst} ${cleanLast} • Statut CSU : ${finalValid ? 'Actif' : (isObservation && !isGlobalSuspended ? `Période d'observation (${obsRem} j restants)` : 'Suspendu')}`,
           transcript: finalValid
-            ? `"Nanga def ${cleanFirst} ${cleanLast}! Votre carte CSU Est active. Prise en charge tiers-payant 80% autorisée auprès de toutes les structures conventionnées."`
+            ? `"Nanga def ${cleanFirst} ${cleanLast}! Votre carte CSU est active. Prise en charge tiers-payant 80% autorisée auprès de toutes les structures conventionnées."`
             : (isObservation && !isGlobalSuspended)
               ? `"Nanga def ${cleanFirst} ${cleanLast}! Votre adhésion est bien enregistrée. Vous êtes en période d'observation de 30 jours à compter de votre premier jour de cotisation (${obsRem} jour(s) restant(s))."`
-              : `"Nanga def ${cleanFirst} ${cleanLast}. Votre couverture CSU Est actuellement suspendue. Veuillez régulariser votre cotisation pour réactiver vos droits."`,
+              : `"Nanga def ${cleanFirst} ${cleanLast}. Votre couverture CSU est actuellement suspendue. Veuillez régulariser votre cotisation pour réactiver vos droits."`,
           due: 'Contrôle annuel • UDMS Dakar'
         }
       });
@@ -1133,11 +1179,27 @@ export default function VerifyCard({ setView = null, citizenUser = null, setCiti
       return;
     }
 
-    // 3. Code non retrouvé ni en base centrale ni dans le registre local → REFUS EXPLICITE.
-    setError(
-      'Carte non reconnue : le code « ' + (target || '—') + ' » ne correspond à aucun assuré enregistré. ' +
-      'Ne délivrez AUCUNE prise en charge. Vérifiez la saisie, ou scannez la carte physique sans la plier.'
-    );
+    // 3. Code non retrouvé ni en base centrale ni dans le coffre hors-ligne → message adapté.
+    if (isOfflineNow || apiNetworkFailed) {
+      const meta = getOfflineVaultMeta();
+      if (meta.count > 0) {
+        setError(
+          `Mode hors-ligne : le code « ${target || '—'} » ne figure pas dans les ${meta.count} cartes synchronisées hors-ligne` +
+          `${meta.syncedAt ? ` (mise à jour du ${new Date(meta.syncedAt).toLocaleString('fr-FR')})` : ''}. ` +
+          `Si l'adhésion est très récente, reconnectez-vous brièvement à Internet et cliquez sur « Synchroniser ».`
+        );
+      } else {
+        setError(
+          `Connexion Internet indisponible et aucun registre hors-ligne n'est encore téléchargé sur cet appareil. ` +
+          `Ouvrez SenMutuelles une fois avec Internet puis cliquez sur « Synchroniser » pour scanner toutes les cartes sans réseau.`
+        );
+      }
+    } else {
+      setError(
+        'Carte non reconnue : le code « ' + (target || '—') + ' » ne correspond à aucun assuré enregistré. ' +
+        'Ne délivrez AUCUNE prise en charge. Vérifiez la saisie, ou scannez la carte physique sans la plier.'
+      );
+    }
     setResult(null);
 
     setLoading(false);
@@ -1677,6 +1739,29 @@ export default function VerifyCard({ setView = null, citizenUser = null, setCiti
             <div style={{ fontSize: '0.94rem', lineHeight: '1.55' }}>{error}</div>
           </div>
         )}
+
+        {/* Barre d'état de vérification hors-ligne chiffrée */}
+        <div className="mt-3 pt-3 border-top d-flex flex-wrap align-items-center justify-content-between gap-2" style={{ borderColor: 'var(--border-color)', fontSize: '0.8rem' }}>
+          <div className="d-flex align-items-center gap-2" style={{ color: isOfflineNow ? '#b45309' : '#047857', fontWeight: 700 }}>
+            <ProIcon name={isOfflineNow ? 'shield-alert' : 'shield-check'} size={15} />
+            <span>
+              {isOfflineNow
+                ? `Mode hors-ligne actif · ${offlineMeta.count > 0 ? `${offlineMeta.count} cartes prêtes sans réseau` : 'aucune carte encore synchronisée'}`
+                : `Vérification hors-ligne prête (${offlineMeta.count} cartes chiffrées en cache${offlineMeta.syncedAt ? `, maj ${new Date(offlineMeta.syncedAt).toLocaleDateString('fr-FR')}` : ''})`}
+            </span>
+          </div>
+          {!isOfflineNow && (
+            <button
+              type="button"
+              className="btn btn-outline-success btn-sm fw-bold py-1 px-2.5"
+              style={{ borderRadius: '10px', fontSize: '0.76rem' }}
+              disabled={offlineSyncing}
+              onClick={() => refreshOfflineVault(true)}
+            >
+              {offlineSyncing ? 'Synchronisation...' : 'Synchroniser hors-ligne'}
+            </button>
+          )}
+        </div>
       </div>
 
       {/* MODALE CAMÉRA SCANNER (React Portal) — 2 modes :
@@ -2089,6 +2174,26 @@ export default function VerifyCard({ setView = null, citizenUser = null, setCiti
       {/* AFFICHAGE DU PASS CARTE CSU NUMÉRIQUE DESIGN HAUTE DÉFINITION SUR MOBILE & DESKTOP */}
       {result && (
         <div className="fade-in-up" style={{ maxWidth: '100%', overflowX: 'hidden' }}>
+
+          {result.verifiedOffline && (
+            <div
+              className="p-3 mb-3 rounded-4 border d-flex align-items-center gap-2.5 shadow-sm"
+              style={{
+                background: 'rgba(245, 158, 11, 0.12)',
+                borderColor: 'rgba(217, 119, 6, 0.4)',
+                color: '#92400e',
+                fontSize: '0.86rem',
+                fontWeight: 700,
+                borderRadius: '16px'
+              }}
+            >
+              <ProIcon name="shield-check" size={18} color="#d97706" />
+              <span>
+                Vérifié en mode hors-ligne depuis le coffre chiffré local
+                {result.offlineSyncedAt ? ` (synchronisé le ${new Date(result.offlineSyncedAt).toLocaleString('fr-FR')})` : ''}.
+              </span>
+            </div>
+          )}
 
           {/* BANDEAU SPONSORS & PROGRAMME NATIONAL — 100% RESPONSIVE SANS CHEVAUCHEMENT */}
           <div

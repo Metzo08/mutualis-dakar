@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { jsPDF } from 'jspdf';
 import QRCode from 'qrcode';
 import { generateOfficialPdf } from '../utils/pdfGenerator';
 import { outboxAdd } from '../utils/offline';
@@ -176,31 +177,11 @@ export default function ParrainageCSU({ lang, initialPackage = 'individuel', por
     setError('');
   }, [regStep]);
 
-  // Load mutuelles list
-  const [mutuellesList, setMutuellesList] = useState([]);
+  // Seule la MSD mutuelle de santé départementale de Dakar est active actuellement
+  const ACTIVE_MUTUELLE_DAKAR = 'MSD mutuelle de santé départementale de Dakar';
+  const [mutuellesList] = useState([ACTIVE_MUTUELLE_DAKAR]);
   useEffect(() => {
-    const fallbackList = [
-      'Mutuelle de la Médina',
-      'Mutuelle de Dakar Plateau',
-      'Mutuelle de Pikine Ouest',
-      'Mutuelle de Yeumbeul',
-      'Mutuelle de Golf Sud (Guédiawaye)',
-      'Mutuelle de Rufisque Est',
-      'Mutuelle de Sangalkam',
-      'Mutuelle de Keur Massar Nord'
-    ];
-    fetch(`${window.API_BASE_URL}/api/mutuelles`)
-      .then(res => res.json())
-      .then(payload => {
-        // Format paginé { data, pagination } ; tableau brut accepté aussi.
-        const data = Array.isArray(payload) ? payload : (payload.data || []);
-        if (data && data.length > 0) {
-          setMutuellesList(data.map(m => m.name));
-        } else {
-          setMutuellesList(fallbackList);
-        }
-      })
-      .catch(() => setMutuellesList(fallbackList));
+    setSelectedMutuelle((prev) => prev || ACTIVE_MUTUELLE_DAKAR);
   }, []);
 
   // QR Code generator

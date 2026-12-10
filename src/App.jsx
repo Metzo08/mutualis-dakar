@@ -47,7 +47,7 @@ const AccountsAndCards = lazy(() => import('./views/AccountsAndCards'));
 const SecurityCenter = lazy(() => import('./views/SecurityCenter'));
 const ExcelReports = lazy(() => import('./views/ExcelReports'));
 const ImportControl = lazy(() => import('./views/ImportControl'));
-import { syncOutbox, outboxCount, cacheSet, cacheGet } from './utils/offline';
+import { syncOutbox, outboxCount, cacheSet, cacheGet, syncOfflineCardsVault } from './utils/offline';
 import ProIcon from './components/ProIcon';
 
 // Import Styles
@@ -749,10 +749,14 @@ export default function App() {
         // Notification visuelle de synchronisation
         window.dispatchEvent(new CustomEvent('cmu-synced', { detail: result }));
       }
+      syncOfflineCardsVault(window.API_BASE_URL || '', { force: true }).catch(() => {});
     };
     window.addEventListener('online', handleBackOnline);
-    // Au montage, compte les actions en attente
+    // Au montage, compte les actions en attente et rafraîchit le coffre hors-ligne
     outboxCount().then(setPendingSyncCount);
+    if (navigator.onLine) {
+      syncOfflineCardsVault(window.API_BASE_URL || '').catch(() => {});
+    }
     return () => window.removeEventListener('online', handleBackOnline);
   }, []);
 

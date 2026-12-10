@@ -11,7 +11,7 @@ import ProIcon from '../components/ProIcon';
 export default function AgentDashboard({ lang, agentUser, setView }) {
   // Seul `setDeleteConfirmTarget` est alimenté (handleCampaignDelete) : l'ouverture
   // de la modale vit dans SuperAdminDoctorManagement, plus bas dans ce fichier.
-  const [, setDeleteConfirmTarget] = useState(null);
+  const [deleteConfirmTarget, setDeleteConfirmTarget] = useState(null);
   const isSuperAdmin = agentUser && (
     agentUser.role === 'Super Admin' || 
     agentUser.role === 'admin' || 
@@ -195,8 +195,7 @@ export default function AgentDashboard({ lang, agentUser, setView }) {
       setCampaignError('Aucune campagne active à supprimer.');
       return;
     }
-    const campObj = activeCampaigns.find(c => c.id === activeCampaignId);
-    const campTitle = campObj ? campObj.title_fr : `Campagne #${activeCampaignId}`;
+    const campTitle = campaignForm.titleFr || `Campagne #${activeCampaignId}`;
     setDeleteConfirmTarget({
       title: campTitle,
       itemType: 'Campagne de sensibilisation CSU',
@@ -214,7 +213,6 @@ export default function AgentDashboard({ lang, agentUser, setView }) {
           })
           .then(data => {
             setCampaignSuccess(data.message || 'Campagne supprimée avec succès.');
-            setActiveCampaigns(prev => prev.filter(c => c.id !== activeCampaignId));
             setActiveCampaignId(0);
             setCampaignForm({
               titleFr: 'Soutenir la solidarité régionale',
@@ -686,6 +684,13 @@ export default function AgentDashboard({ lang, agentUser, setView }) {
       {isSuperAdmin && (
         <SuperAdminDoctorManagement lang={lang} />
       )}
+      <DeleteModal
+        isOpen={!!deleteConfirmTarget}
+        title={deleteConfirmTarget?.title}
+        itemType={deleteConfirmTarget?.itemType}
+        onConfirm={deleteConfirmTarget?.onConfirm}
+        onClose={() => setDeleteConfirmTarget(null)}
+      />
       </div>
     </div>
   );

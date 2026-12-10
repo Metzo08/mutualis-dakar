@@ -30,8 +30,9 @@ export default function ServicesEnLigne({ lang, initialTab = 'register', initial
   }, [initialTab]);
   
   // Registration States
+  const ACTIVE_MUTUELLE_DAKAR = 'MSD mutuelle de santé départementale de Dakar';
   const [regStep, setRegStep] = useState(1);
-  const [selectedMutuelle, setSelectedMutuelle] = useState('');
+  const [selectedMutuelle, setSelectedMutuelle] = useState(ACTIVE_MUTUELLE_DAKAR);
   const [selectedPackage, setSelectedPackage] = useState(initialPackage);
 
   useEffect(() => {
@@ -41,7 +42,7 @@ export default function ServicesEnLigne({ lang, initialTab = 'register', initial
   }, [initialPackage]);
 
   const [formData, setFormData] = useState({
-    firstName: '', lastName: '', birthDate: '', phone: '', email: '', address: '', cni: null, photo: null, photoDataUrl: ''
+    firstName: '', lastName: '', birthDate: '', birthPlace: '', phone: '', email: '', address: '', cni: null, photo: null, photoDataUrl: ''
   });
   // Aperçu immédiat de la photo d'identité (étape 5) : data-URL compressée à
   // la volée, affichée ET transmise au serveur dans le payload (photo_url).
@@ -143,39 +144,8 @@ export default function ServicesEnLigne({ lang, initialTab = 'register', initial
     setError('');
   }, [activeTab, regStep, renewStep, donateStep]);
 
-  // Liste dynamique des mutuelles chargée depuis l'API
-  const [mutuellesList, setMutuellesList] = useState([]);
-
-  // Chargement de la liste des mutuelles depuis l'API au montage du composant
-  useEffect(() => {
-    const fallbackList = [
-      'Mutuelle de la Médina',
-      'Mutuelle de Dakar Plateau',
-      'Mutuelle de Pikine Ouest',
-      'Mutuelle de Yeumbeul',
-      'Mutuelle de Golf Sud (Guédiawaye)',
-      'Mutuelle de Rufisque Est',
-      'Mutuelle de Sangalkam',
-      'Mutuelle de Keur Massar Nord'
-    ];
-    fetch(`${window.API_BASE_URL}/api/mutuelles`)
-      .then(res => {
-        if (!res.ok) throw new Error('Erreur API');
-        return res.json();
-      })
-      .then(payload => {
-        // Format paginé { data, pagination } ; tableau brut accepté aussi.
-        const data = Array.isArray(payload) ? payload : (payload.data || []);
-        if (data && data.length > 0) {
-          setMutuellesList(data.map(m => m.name));
-        } else {
-          setMutuellesList(fallbackList);
-        }
-      })
-      .catch(() => {
-        setMutuellesList(fallbackList);
-      });
-  }, []);
+  // Liste restreinte à la seule mutuelle actuellement opérationnelle : MSD de Dakar
+  const [mutuellesList] = useState([ACTIVE_MUTUELLE_DAKAR]);
 
   useEffect(() => {
     if (generatedCmuNumber) {
@@ -204,7 +174,7 @@ export default function ServicesEnLigne({ lang, initialTab = 'register', initial
       step1Title: 'Choix du package de cotisation',
       step1Desc: 'Sélectionnez la formule la plus adaptée à vos besoins.',
       step2Title: 'Choix de votre mutuelle',
-      step2Desc: 'Sélectionnez la mutuelle de santé locale de votre commune de résidence à Dakar.',
+      step2Desc: 'Seule la MSD mutuelle de santé départementale de Dakar est actuellement opérationnelle.',
       step3Title: 'Informations personnelles',
       step3Desc: 'Remplissez vos coordonnées civiles et de contact.',
       step4Title: 'Ayants droit (famille)',
@@ -247,7 +217,7 @@ export default function ServicesEnLigne({ lang, initialTab = 'register', initial
       step1Title: 'Tann sa formule',
       step1Desc: 'Tannal package bi la gënë arr.',
       step2Title: 'Tann sa mutuelle',
-      step2Desc: 'Tannal mutuelle bi nekk sa gox walla sa commune ci ndakaaru.',
+      step2Desc: 'MSD mutuelle de santé départementale de Dakar rekk moo ubbi ci jamono jii.',
       step3Title: 'Mbindu tour ak sant',
       step3Desc: 'Bindal sa tour, sa sant ak sa portable.',
       step4Title: 'Sa njabot (famille)',
@@ -314,23 +284,28 @@ export default function ServicesEnLigne({ lang, initialTab = 'register', initial
 
   // Fonction de génération et téléchargement du reçu d'adhésion
   const handleDownloadReceipt = () => {
+    const fullName = `${formData.firstName || 'Adhérent'} ${formData.lastName || ''}`.trim();
+    const cardRef = generatedCmuNumber || 'EN-ATTENTE-SYNC';
+    const receiptDetails = [
+      { label: 'Adhérent', value: fullName },
+      ...(formData.birthDate ? [{ label: 'Date de naissance', value: formData.birthDate }] : []),
+      ...(formData.birthPlace ? [{ label: 'Lieu de naissance', value: formData.birthPlace }] : []),
+      { label: 'Téléphone', value: formData.phone || '+221 77 000 00 00' },
+      { label: 'N° adhérent / CMU', value: cardRef },
+      { label: 'Statut adhésion', value: generatedCmuNumber ? 'Enregistrée (période d\'observation 30 jours)' : 'En attente de synchronisation' },
+      { label: 'Formule choisie', value: selectedPackage === 'individuel' ? 'Individuelle' : selectedPackage === 'familial' ? 'Familiale' : 'CSU établissement' },
+      { label: 'Tiers-Payant', value: 'Ouvert dans tous les hôpitaux et pharmacies agréés après observation' }
+    ];
     generateOfficialPdf({
-      filename: `recu_adhesion_${generatedCmuNumber || activeCmuNumber || 'CSU-2026-8812'}.pdf`,
+      filename: `recu_adhesion_${cardRef}.pdf`,
       docType: 'REÇU OFFICIEL D\'ADHÉSION CMU / UNAMUSC',
       title: 'Reçu d\'Adhésion & Attestation de Droit CSU',
       referenceNo: `REC-ADH-${Date.now().toString().slice(-6)}`,
-      beneficiaryName: `${formData.firstName || activeFirstName} ${formData.lastName || activeLastName}`,
-      cmuNumber: generatedCmuNumber || activeCmuNumber || 'CSU-DKR-2026-8812',
-      structureName: selectedMutuelle || 'Union Régionale des Mutuelles de Santé de Dakar',
-      details: [
-        { label: 'Adhérent', value: `${formData.firstName || activeFirstName} ${formData.lastName || activeLastName}` },
-        { label: 'Téléphone', value: formData.phone || '+221 77 000 00 00' },
-        { label: 'N° adhérent / CMU', value: generatedCmuNumber || activeCmuNumber || 'CSU-DKR-2026-8812' },
-        { label: 'Statut adhésion', value: 'Active (À jour de cotisation)' },
-        { label: 'Formule choisie', value: selectedPackage === 'individuel' ? 'Individuelle' : selectedPackage === 'familial' ? 'Familiale' : 'CSU établissement' },
-        { label: 'Tiers-Payant', value: 'Ouvert dans tous les hôpitaux et pharmacies agréés' }
-      ],
-      notes: 'Ce reçu officiel atteste de l\'ouverture des droits à la couverture maladie universelle et sert de justificatif auprès des prestataires de santé.'
+      beneficiaryName: fullName,
+      cmuNumber: cardRef,
+      structureName: selectedMutuelle || ACTIVE_MUTUELLE_DAKAR,
+      details: receiptDetails,
+      notes: 'Ce reçu officiel atteste de votre adhésion au programme de couverture santé universelle.'
     });
   };
 
@@ -424,12 +399,13 @@ export default function ServicesEnLigne({ lang, initialTab = 'register', initial
       // le store local. La valeur de retour n'est pas relue ici, la carte est ensuite
       // affichée via le store.
       addMemberFromAdhesion({
-        firstName: formData.firstName || 'Adhérent',
-        lastName: formData.lastName || 'Nouveau',
+        firstName: (formData.firstName || 'Adhérent').trim(),
+        lastName: (formData.lastName || 'Nouveau').trim(),
         birthDate: formData.birthDate || '01/01/1990',
-        phone: formData.phone || '77 000 00 00',
-        address: formData.address || 'Dakar',
-        mutuelleOrigine: selectedMutuelle || 'Mutuelle de Santé Départementale de Dakar',
+        birthPlace: (formData.birthPlace || '').trim(),
+        phone: (formData.phone || '77 000 00 00').trim(),
+        address: (formData.address || 'Dakar').trim(),
+        mutuelleOrigine: selectedMutuelle || ACTIVE_MUTUELLE_DAKAR,
         package: selectedPackage === 'csu_eleves' ? 'Gratuité élèves 100%' : 'UNAMUSC 80%',
         lotCode: 'ADH-EN-LIGNE',
         photoUrl: formData.photoDataUrl || photoPreview || '',
@@ -441,13 +417,14 @@ export default function ServicesEnLigne({ lang, initialTab = 'register', initial
         }))
       });
       const payload = {
-        firstName: formData.firstName,
-        lastName: formData.lastName,
+        firstName: (formData.firstName || '').trim(),
+        lastName: (formData.lastName || '').trim(),
         birthDate: formData.birthDate,
-        phone: formData.phone,
-        email: formData.email,
-        address: formData.address,
-        mutuelleName: selectedMutuelle,
+        birthPlace: (formData.birthPlace || '').trim(),
+        phone: (formData.phone || '').trim(),
+        email: (formData.email || '').trim(),
+        address: (formData.address || '').trim(),
+        mutuelleName: selectedMutuelle || ACTIVE_MUTUELLE_DAKAR,
         packageType: selectedPackage,
         paymentMethod: paymentMethod,
         familyMembers: familyMembers,
@@ -614,7 +591,7 @@ export default function ServicesEnLigne({ lang, initialTab = 'register', initial
             setRenewedBeneficiary({
               firstName: 'Assuré',
               lastName: 'Hors ligne',
-              mutuelleName: 'Mutuelle de Rufisque Est',
+              mutuelleName: ACTIVE_MUTUELLE_DAKAR,
               cmuNumber: 'MD-OFFLINE-DK',
               status: 'active'
             });
@@ -652,7 +629,7 @@ export default function ServicesEnLigne({ lang, initialTab = 'register', initial
         setRenewedBeneficiary({
           firstName: 'Moustapha',
           lastName: 'Ndiaye',
-          mutuelleName: 'Mutuelle de Rufisque Est',
+          mutuelleName: ACTIVE_MUTUELLE_DAKAR,
           cmuNumber: 'MD-782410-DK',
           status: 'active'
         });
@@ -1045,7 +1022,7 @@ export default function ServicesEnLigne({ lang, initialTab = 'register', initial
 
                   <div className="form-row">
                     <div className="form-group">
-                      <label className="form-label">{lang === 'fr' ? 'Date de naissance' : 'Juddu'}</label>
+                      <label className="form-label">{lang === 'fr' ? 'Date de naissance' : 'Bés bi mu juddu'}</label>
                       <input 
                         type="date" 
                         className="form-control" 
@@ -1053,6 +1030,19 @@ export default function ServicesEnLigne({ lang, initialTab = 'register', initial
                         onChange={(e) => setFormData({...formData, birthDate: e.target.value})}
                       />
                     </div>
+                    <div className="form-group">
+                      <label className="form-label">{lang === 'fr' ? 'Lieu de naissance' : 'Bërëbu juddu'}</label>
+                      <input 
+                        type="text" 
+                        className="form-control" 
+                        placeholder={lang === 'fr' ? 'Ex : Dakar, Thiès, Saint-Louis...' : 'Ex : Dakar, Thiès...'}
+                        value={formData.birthPlace}
+                        onChange={(e) => setFormData({...formData, birthPlace: e.target.value})}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="form-row">
                     <div className="form-group">
                       <label className="form-label">{lang === 'fr' ? 'Téléphone' : 'Portable'}</label>
                       <input 
@@ -1062,16 +1052,15 @@ export default function ServicesEnLigne({ lang, initialTab = 'register', initial
                         onChange={(e) => setFormData({...formData, phone: e.target.value})}
                       />
                     </div>
-                  </div>
-
-                  <div className="form-group">
-                    <label className="form-label">Email</label>
-                    <input 
-                      type="email" 
-                      className="form-control" 
-                      value={formData.email}
-                      onChange={(e) => setFormData({...formData, email: e.target.value})}
-                    />
+                    <div className="form-group">
+                      <label className="form-label">Email</label>
+                      <input 
+                        type="email" 
+                        className="form-control" 
+                        value={formData.email}
+                        onChange={(e) => setFormData({...formData, email: e.target.value})}
+                      />
+                    </div>
                   </div>
 
                   <div className="form-group">
@@ -1533,6 +1522,20 @@ export default function ServicesEnLigne({ lang, initialTab = 'register', initial
                       </span>
                       <div style={{ fontWeight: '700' }}>{formData.firstName} {formData.lastName}</div>
                     </div>
+                    {(formData.birthDate || formData.birthPlace) && (
+                      <div>
+                        <span style={{ color: 'var(--neutral-gray)', textTransform: 'none', fontSize: '0.75rem' }}>Naissance</span>
+                        <div style={{ fontWeight: '700' }}>
+                          {[formData.birthDate ? `Né(e) le ${formData.birthDate}` : '', formData.birthPlace ? `à ${formData.birthPlace}` : ''].filter(Boolean).join(' ')}
+                        </div>
+                      </div>
+                    )}
+                    {formData.address && (
+                      <div>
+                        <span style={{ color: 'var(--neutral-gray)', textTransform: 'none', fontSize: '0.75rem' }}>Adresse</span>
+                        <div style={{ fontWeight: '700' }}>{formData.address}</div>
+                      </div>
+                    )}
                     <div>
                       <span style={{ color: 'var(--neutral-gray)', textTransform: 'none', fontSize: '0.75rem' }}>Téléphone</span>
                       <div style={{ fontWeight: '700' }}>{formData.phone}</div>
@@ -1608,7 +1611,7 @@ export default function ServicesEnLigne({ lang, initialTab = 'register', initial
                   <div style={{ marginTop: '1.5rem', textAlign: 'left', display: 'flex', alignItems: 'flex-start', gap: '0.5rem', backgroundColor: 'var(--card-bg-subtle)', padding: '1rem', borderRadius: '8px', border: '1px solid var(--border-color)' }}>
                     <input type="checkbox" id="gdpr-consent" checked={gdprConsent} onChange={(e) => setGdprConsent(e.target.checked)} style={{ marginTop: '0.25rem', transform: 'scale(1.2)' }} />
                     <label htmlFor="gdpr-consent" style={{ fontSize: '0.85rem', color: 'var(--text-main)', lineHeight: '1.4' }}>
-                      J'accepte que mes données personnelles et médicales soient traitées dans le cadre de mon adhésion à la couverture maladie universelle, conformément au règlement général sur la protection des données (RGPD) et aux normes sur les données de santé (hds).
+                      J&apos;accepte que mes données personnelles et médicales soient traitées dans le cadre de mon adhésion à la couverture maladie universelle, conformément à la Loi n° 2008-12 de la CDP Sénégal, au RGPD et aux normes sur les données de santé (HDS).
                     </label>
                   </div>
 
@@ -1877,7 +1880,7 @@ export default function ServicesEnLigne({ lang, initialTab = 'register', initial
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                     <span>Mutuelle :</span>
-                    <strong>{renewedBeneficiary ? renewedBeneficiary.mutuelleName : 'Mutuelle de Rufisque Est'}</strong>
+                    <strong>{renewedBeneficiary ? renewedBeneficiary.mutuelleName : ACTIVE_MUTUELLE_DAKAR}</strong>
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--danger)', fontWeight: 'bold' }}>
                     <span>Cotisation annuelle 2026 :</span>

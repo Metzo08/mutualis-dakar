@@ -46,9 +46,10 @@ const agentLoginSchema = z.object({
 });
 
 const adhesionSchema = z.object({
-  firstName: z.string().min(1, 'Prénom requis.').max(100),
-  lastName: z.string().min(1, 'Nom requis.').max(100),
+  firstName: z.string().trim().min(1, 'Prénom requis.').max(100),
+  lastName: z.string().trim().min(1, 'Nom requis.').max(100),
   birthDate: z.string().max(50).optional().nullable(),
+  birthPlace: z.string().trim().max(150).optional().nullable().default(''),
   phone: phoneSchema,
   email: emailSchema.optional().default(''),
   address: z.string().max(255).optional().default(''),

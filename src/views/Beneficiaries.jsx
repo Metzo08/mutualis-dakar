@@ -280,8 +280,9 @@ export default function Beneficiaries({ lang, agentUser }) {
 
   const t = dict[lang];
 
-  // List of local mutuelles for filtering
+  // List of local mutuelles for filtering (MSD de Dakar active en priorité)
   const mutuellesFilterList = [
+    'MSD mutuelle de santé départementale de Dakar',
     'Mutuelle de la Médina',
     'Mutuelle de Pikine Ouest',
     'Mutuelle de Rufisque Est',

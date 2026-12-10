@@ -96,16 +96,17 @@ export default defineConfig({
         // en cache de façon incontrôlée.
         maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
         globPatterns: ['**/*.{js,css,html,png,svg,jpg,jpeg,woff,woff2}'],
+        navigateFallbackDenylist: [/^\/api\//, /^\/assets\//, /\.[a-z0-9]+$/i],
         // Stratégies de cache avancées pour le mode hors-ligne
         runtimeCaching: [
           {
-            // API backend : NetworkFirst (privilégie le réseau, fallback cache)
-            urlPattern: /^http:\/\/localhost:5000\/api\/.*/,
+            // API backend critiques (cartes, coffre hors-ligne, mutuelles) : NetworkFirst
+            urlPattern: /\/api\/(cmu-card|offline-cards-vault|mutuelles|locations|news)/,
             handler: 'NetworkFirst',
             options: {
               cacheName: 'api-cache',
-              expiration: { maxEntries: 100, maxAgeSeconds: 86400 },
-              networkTimeoutSeconds: 5
+              expiration: { maxEntries: 200, maxAgeSeconds: 86400 * 7 },
+              networkTimeoutSeconds: 4
             }
           },
           {

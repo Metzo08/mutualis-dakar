@@ -501,13 +501,13 @@ router.post('/api/sync/process', authenticateToken, requireRole('agent', 'admin'
           const hashedPin = await require('bcrypt').hash(pinCode, salt);
           
           const bRes = await query(
-            `INSERT INTO beneficiaries (first_name, last_name, birth_date, phone, email, address, mutuelle_name, package_type, payment_method, cmu_number, status, pin_code, sponsor_phone, school_name, photo_url)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'active', $11, $12, $13, $14) RETURNING id`,
+            `INSERT INTO beneficiaries (first_name, last_name, birth_date, birth_place, phone, email, address, mutuelle_name, package_type, payment_method, cmu_number, status, pin_code, sponsor_phone, school_name, photo_url, lot_code, msd_code)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'observation', $12, $13, $14, $15, 'ADH-EN-LIGNE', $16) RETURNING id`,
             [
-              payload.firstName, payload.lastName, payload.birthDate, payload.phone, 
-              payload.email || '', payload.address || '', payload.mutuelleName || 'Médina', 
+              String(payload.firstName || '').trim(), String(payload.lastName || '').trim(), payload.birthDate || '', String(payload.birthPlace || '').trim(), payload.phone, 
+              payload.email || '', payload.address || '', payload.mutuelleName || 'MSD mutuelle de santé départementale de Dakar', 
               payload.packageType || 'individuel', payload.paymentMethod || 'wave', cmuNumber,
-              hashedPin, payload.sponsorPhone || null, payload.schoolName || null, photoValue
+              hashedPin, payload.sponsorPhone || null, payload.schoolName || null, photoValue, unionId
             ]
           );
           

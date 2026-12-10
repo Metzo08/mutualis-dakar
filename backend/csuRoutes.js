@@ -2,6 +2,7 @@
 // Programmes CSU, demandes de prise en charge (claims), notifications SMS/WhatsApp,
 // tableau de bord agent (KPIs), et carte CMU numérique vérifiable.
 const express = require('express');
+const crypto = require('crypto');
 const { query } = require('./db');
 const { validate } = require('./validateMiddleware');
 const { parsePagination } = require('./pagination');
@@ -453,6 +454,166 @@ router.get('/api/cmu-card/:cmuNumber', async (req, res) => {
   } catch (err) {
     console.error('Erreur vérification carte CMU :', err);
     res.status(500).json({ valid: false, error: 'Erreur interne du serveur.' });
+  }
+});
+
+// Coffre-fort chiffré hors-ligne des cartes CSU (aucune donnée personnelle en clair dans la réponse).
+// Chaque carte est chiffrée individuellement en AES-256-GCM avec son propre code normalisé comme clé :
+// seul un agent/téléphone ayant scanné ou saisi le code exact de la carte peut déchiffrer la fiche sans connexion.
+let offlineVaultCache = { builtAt: 0, payload: null };
+
+router.get('/api/offline-cards-vault', async (req, res) => {
+  try {
+    const now = Date.now();
+    if (offlineVaultCache.payload && (now - offlineVaultCache.builtAt) < 30 * 1000) {
+      res.setHeader('Cache-Control', 'public, max-age=30');
+      return res.json(offlineVaultCache.payload);
+    }
+
+    const bRes = await query(
+      `SELECT b.id, b.first_name, b.last_name, b.birth_date, b.birth_place, b.gender, b.blood_group,
+              b.phone, b.address, b.mutuelle_name, b.department, b.msd_code, b.package_type,
+              b.cmu_number, b.numero_adherent, b.school_name, b.status, b.card_status, b.created_at,
+              (b.photo_url IS NOT NULL AND b.photo_url <> '') AS has_photo,
+              MIN(COALESCE(NULLIF(TRIM(c.period_start), ''), c.created_at::text)) FILTER (WHERE LOWER(COALESCE(c.status, '')) = 'paid') AS first_paid_at
+       FROM beneficiaries b
+       LEFT JOIN cotisations c ON c.beneficiary_id = b.id
+       WHERE COALESCE(TRIM(b.merged_into), '') = ''
+       GROUP BY b.id
+       ORDER BY b.id ASC`
+    );
+
+    const fRes = await query('SELECT beneficiary_id, id, name, relation, age FROM family_members ORDER BY id ASC').catch(() => ({ rows: [] }));
+    const famByBenef = new Map();
+    for (const f of (fRes.rows || [])) {
+      if (!famByBenef.has(f.beneficiary_id)) famByBenef.set(f.beneficiary_id, []);
+      famByBenef.get(f.beneficiary_id).push(f);
+    }
+
+    const aliasesByCanonical = new Map();
+    try {
+      const aRes = await query('SELECT canonical_code, alias_code FROM beneficiary_code_aliases');
+      for (const row of (aRes.rows || [])) {
+        const canon = String(row.canonical_code || '').trim().toUpperCase();
+        const alias = String(row.alias_code || '').trim();
+        if (!canon || !alias) continue;
+        if (!aliasesByCanonical.has(canon)) aliasesByCanonical.set(canon, []);
+        aliasesByCanonical.get(canon).push(alias);
+      }
+    } catch { /* table optionnelle absente */ }
+
+    const siblingsByBase = new Map();
+    for (const row of (bRes.rows || [])) {
+      const base = householdBase(row.cmu_number);
+      if (!base) continue;
+      if (!siblingsByBase.has(base)) siblingsByBase.set(base, []);
+      siblingsByBase.get(base).push(row);
+    }
+
+    const OBSERVATION_DAYS = 30;
+    const entries = {};
+    let totalCards = 0;
+
+    for (const b of (bRes.rows || [])) {
+      const primaryCode = String(b.cmu_number || b.numero_adherent || '').trim();
+      if (!primaryCode) continue;
+      totalCards += 1;
+
+      const isCardBlocked = String(b.card_status || '').toLowerCase() === 'blocked' || String(b.card_status || '').toLowerCase() === 'revoked';
+      const rawStatus = String(b.status || 'active').toLowerCase();
+      const obsStartRaw = b.first_paid_at || b.created_at || null;
+      const obsStartDate = obsStartRaw ? new Date(obsStartRaw) : null;
+      const hasValidObsStart = obsStartDate && !Number.isNaN(obsStartDate.getTime());
+      const daysElapsed = hasValidObsStart ? Math.max(0, Math.floor((now - obsStartDate.getTime()) / 86400000)) : 0;
+      const daysRemaining = Math.max(0, OBSERVATION_DAYS - daysElapsed);
+      const obsEndDate = hasValidObsStart ? new Date(obsStartDate.getTime() + OBSERVATION_DAYS * 86400000) : null;
+
+      let effectiveStatus = isCardBlocked ? 'suspended' : rawStatus;
+      let inObservation = false;
+      if (!isCardBlocked && (rawStatus === 'observation' || rawStatus === 'pending')) {
+        if (daysRemaining > 0) {
+          effectiveStatus = 'observation';
+          inObservation = true;
+        } else {
+          effectiveStatus = 'active';
+        }
+      }
+      const isValid = effectiveStatus === 'active' && !isCardBlocked;
+
+      const base = householdBase(b.cmu_number);
+      const siblingRows = base ? (siblingsByBase.get(base) || []) : [];
+      const familyRows = famByBenef.get(b.id) || [];
+      const {
+        familyMembers: resolvedFamily,
+        dependents: resolvedDependents,
+        minorDependents: resolvedMinors
+      } = buildHouseholdDependents(b, siblingRows, familyRows);
+
+      const cardPayload = {
+        id: b.id,
+        valid: isValid,
+        status: effectiveStatus,
+        inObservation,
+        observationDaysTotal: OBSERVATION_DAYS,
+        observationDaysElapsed: Math.min(OBSERVATION_DAYS, daysElapsed),
+        observationDaysRemaining: inObservation ? daysRemaining : 0,
+        observationStartDate: hasValidObsStart ? obsStartDate.toISOString().split('T')[0] : null,
+        observationEndDate: obsEndDate ? obsEndDate.toISOString().split('T')[0] : null,
+        cardStatus: b.card_status || 'active',
+        firstName: String(b.first_name || '').trim(),
+        lastName: String(b.last_name || '').trim(),
+        birthDate: b.birth_date || '',
+        birthPlace: b.birth_place || '',
+        gender: b.gender || '',
+        bloodGroup: b.blood_group || 'Non renseigné',
+        phone: b.phone || '',
+        address: b.address || '',
+        mutuelleName: b.mutuelle_name || 'MSD mutuelle de santé départementale de Dakar',
+        department: b.department || 'Dakar',
+        msdCode: b.msd_code || 'DKR',
+        packageType: b.package_type || 'Tiers-payant 80%',
+        cmuNumber: primaryCode,
+        adherentCode: b.numero_adherent || primaryCode,
+        schoolName: b.school_name || '',
+        photoUrl: b.has_photo ? `/api/beneficiaries/${b.id}/photo` : null,
+        familyMembers: resolvedFamily,
+        dependents: resolvedDependents,
+        minorDependents: resolvedMinors
+      };
+
+      const jsonBuf = Buffer.from(JSON.stringify(cardPayload), 'utf8');
+      const codeKeys = new Set([primaryCode]);
+      if (b.numero_adherent && String(b.numero_adherent).trim()) {
+        codeKeys.add(String(b.numero_adherent).trim());
+      }
+      const extraAliases = aliasesByCanonical.get(primaryCode.toUpperCase()) || [];
+      for (const al of extraAliases) codeKeys.add(al);
+
+      for (const rawCodeKey of codeKeys) {
+        const norm = String(rawCodeKey).trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+        if (!norm) continue;
+        const idxKey = crypto.createHash('sha256').update(`IDX|${norm}`).digest('hex').slice(0, 24);
+        const aesKey = crypto.createHash('sha256').update(`SENMUTUELLES-OFFLINE-V1|${norm}`).digest();
+        const iv = crypto.randomBytes(12);
+        const cipher = crypto.createCipheriv('aes-256-gcm', aesKey, iv);
+        const encrypted = Buffer.concat([cipher.update(jsonBuf), cipher.final()]);
+        const tag = cipher.getAuthTag();
+        entries[idxKey] = `${iv.toString('base64')}.${Buffer.concat([encrypted, tag]).toString('base64')}`;
+      }
+    }
+
+    const payload = {
+      version: 1,
+      syncedAt: new Date(now).toISOString(),
+      count: totalCards,
+      entries
+    };
+    offlineVaultCache = { builtAt: now, payload };
+    res.setHeader('Cache-Control', 'public, max-age=30');
+    return res.json(payload);
+  } catch (err) {
+    console.error('[offline-cards-vault] Erreur :', err);
+    return res.status(500).json({ error: 'Erreur construction coffre hors-ligne.' });
   }
 });
 

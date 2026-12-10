@@ -847,6 +847,7 @@ app.post('/api/adhesions', validate(adhesionSchema), async (req, res) => {
       firstName,
       lastName,
       birthDate,
+      birthPlace,
       phone,
       email,
       address,
@@ -911,16 +912,17 @@ app.post('/api/adhesions', validate(adhesionSchema), async (req, res) => {
     const pinSalt = await bcrypt.genSalt(10);
     const hashedPin = await bcrypt.hash(generatedPin, pinSalt);
 
-    // Insert Beneficiary (avec photo_url, lot_code unifié et msd_code)
+    // Insert Beneficiary (avec birth_place, photo_url, lot_code unifié et msd_code)
     const beneficiaryInsert = `
-      INSERT INTO beneficiaries (first_name, last_name, birth_date, phone, email, address, mutuelle_name, package_type, payment_method, cmu_number, status, sponsor_phone, school_name, pin_code, access_code, photo_url, lot_code, msd_code)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
+      INSERT INTO beneficiaries (first_name, last_name, birth_date, birth_place, phone, email, address, mutuelle_name, package_type, payment_method, cmu_number, status, sponsor_phone, school_name, pin_code, access_code, photo_url, lot_code, msd_code)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
       RETURNING id
     `;
     const bResult = await client.query(beneficiaryInsert, [
-      firstName,
-      lastName,
+      String(firstName || '').trim(),
+      String(lastName || '').trim(),
       birthDate || '',
+      String(birthPlace || '').trim(),
       phone,
       email || '',
       address || '',
