@@ -1801,7 +1801,7 @@ RÈGLES STRICTES :
     if (process.env.GEMINI_API_KEY) {
       try {
         const gStarted = Date.now();
-        const geminiModel = process.env.GEMINI_CHAT_MODEL || 'gemini-2.5-flash';
+        const geminiModel = process.env.GEMINI_CHAT_MODEL || 'gemini-3.5-flash-lite';
         const geminiHistory = (history || []).slice(-8).map(h => ({
           role: h.sender === 'user' ? 'user' : 'model',
           parts: [{ text: h.text || '' }]
@@ -1929,7 +1929,7 @@ app.post('/api/chatbot/voice', async (req, res) => {
     // ── VOIE ROYALE AUDIO NATIF WOLOF / FR : Gemini 2.5 Flash écoute directement l'audio (sans Whisper !) ──
     if (process.env.GEMINI_API_KEY && process.env.NODE_ENV !== 'test') {
       try {
-        const geminiModel = process.env.GEMINI_CHAT_MODEL || 'gemini-2.5-flash';
+        const geminiModel = process.env.GEMINI_CHAT_MODEL || 'gemini-3.5-flash-lite';
         const temporal = getDakarTemporalContext(lang === 'wo' ? 'wo' : 'fr');
         const historyBlock = (history || []).slice(-6).map(h => `${h.sender === 'user' ? 'Utilisateur' : 'Zahara'}: ${h.text}`).join('\n');
         const audioPrompt = `Tu es Zahara, conseillère santé humaine et chaleureuse de SenMutuelles (UNAMUSC Dakar, Sénégal).
