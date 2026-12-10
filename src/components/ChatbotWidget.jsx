@@ -80,22 +80,22 @@ export default function ChatbotWidget({ lang, setView }) {
   const accumulatedTranscriptRef = useRef('');
   const silenceTimeoutRef = useRef(null);
 
-  // Dictionnaire trilingue (Auto / Wolof / Français / English)
+  // Dictionnaire bilingue (Auto / Wolof / Français uniquement)
   const dict = {
     auto: {
       botName: 'Zahara',
-      roleBadge: 'Auto · WO / FR / EN',
+      roleBadge: 'Auto · WO / FR',
       voiceButton: 'Parler · Wax',
       voiceListening: "Arrêter l'écoute",
       textButton: 'Écrire · Bind',
       backToVoice: 'Nuage vocal / Orb',
-      placeholder: 'Wolof, Français, english...',
+      placeholder: 'Wolof ou Français...',
       send: 'Envoyer',
-      listeningState: 'Zahara vous écoute (WO / FR / EN)...',
+      listeningState: 'Zahara vous écoute (WO / FR)...',
       speakingState: 'Zahara vous répond...',
       thinkingState: 'Réflexion en cours...',
-      idleState: 'Parlez ou écrivez (Wolof, Français, english)',
-      welcomeMsg: 'Na nga def ! Bonjour ! Je suis Zahara (auto : Wolof, Français, english). Waxal walla bindal ci làkk bi la neex !'
+      idleState: 'Parlez ou écrivez (Wolof ou Français)',
+      welcomeMsg: 'Na nga def ! Bonjour ! Je suis Zahara (Wolof et Français). Waxal walla bindal ci làkk bi la neex !'
     },
     en: {
       botName: 'Zahara',
@@ -849,14 +849,13 @@ export default function ChatbotWidget({ lang, setView }) {
               </div>
             </div>
 
-            {/* Sélecteur de Langue (Auto / WO / FR / EN) */}
+            {/* Sélecteur de Langue (Auto / WO / FR uniquement) */}
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
               <div style={{ background: 'rgba(255, 255, 255, 0.08)', borderRadius: '20px', padding: '2px', display: 'flex', gap: '1px' }}>
                 {[
                   { id: 'auto', label: 'Auto' },
                   { id: 'wo', label: 'WO' },
-                  { id: 'fr', label: 'FR' },
-                  { id: 'en', label: 'EN' }
+                  { id: 'fr', label: 'FR' }
                 ].map((opt) => (
                   <button
                     key={opt.id}
