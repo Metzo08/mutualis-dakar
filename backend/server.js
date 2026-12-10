@@ -1792,12 +1792,11 @@ RÈGLES STRICTES :
       .trim();
 
     // Helper d'URL Gemini : supporte automatiquement les nouvelles clés Vertex AI Express (AQ.*)
-    // et les clés classiques Google AI Studio (AIza*).
-    const buildGeminiUrl = (model, key) => String(key || '').trim().startsWith('AQ.')
-      ? `https://aiplatform.googleapis.com/v1/publishers/google/models/${model}:generateContent?key=${encodeURIComponent(key.trim())}`
-      : `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key.trim())}`;
+    // Toutes les clés Google AI Studio (AIza* et nouvelles clés AQ.*) passent par generativelanguage.googleapis.com
+    const buildGeminiUrl = (model, key) =>
+      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(String(key || '').trim())}`;
 
-    // 1. Google Gemini 2.5 Flash (tier gratuit AI Studio / Vertex Express : excellent en Wolof + Français)
+    // 1. Google Gemini 3.5 Flash Lite (excellent en Wolof + Français)
     if (process.env.GEMINI_API_KEY) {
       try {
         const gStarted = Date.now();
@@ -1814,8 +1813,7 @@ RÈGLES STRICTES :
             contents: [...geminiHistory, { role: 'user', parts: [{ text: groqUserContent }] }],
             generationConfig: {
               temperature: 0.45,
-              maxOutputTokens: 700,
-              thinkingConfig: { thinkingBudget: 0 }
+              maxOutputTokens: 700
             }
           }),
           signal: AbortSignal.timeout(8500)
@@ -1940,9 +1938,7 @@ Réponds STRICTEMENT en JSON valide (sans bloc markdown) avec 3 champs :
 {"transcript":"ce que l'utilisateur a dit exactement","replyLang":"wo|fr|en","response":"ta réponse directe, naturelle et chaleureuse en 2 phrases courtes (en vrai Wolof de Dakar si l'utilisateur parle Wolof, en Français s'il parle Français), sans répéter l'historique, sans emoji"}
 Si l'audio est vide, inaudible ou juste du bruit ambiant, renvoie {"silentRetry":true}.`;
 
-        const gemAudioUrl = String(process.env.GEMINI_API_KEY || '').trim().startsWith('AQ.')
-          ? `https://aiplatform.googleapis.com/v1/publishers/google/models/${geminiModel}:generateContent?key=${encodeURIComponent(process.env.GEMINI_API_KEY.trim())}`
-          : `https://generativelanguage.googleapis.com/v1beta/models/${geminiModel}:generateContent?key=${encodeURIComponent(process.env.GEMINI_API_KEY.trim())}`;
+        const gemAudioUrl = `https://generativelanguage.googleapis.com/v1beta/models/${geminiModel}:generateContent?key=${encodeURIComponent(String(process.env.GEMINI_API_KEY || '').trim())}`;
         const gemRes = await fetch(gemAudioUrl, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -1957,8 +1953,7 @@ Si l'audio est vide, inaudible ou juste du bruit ambiant, renvoie {"silentRetry"
             generationConfig: {
               temperature: 0.35,
               maxOutputTokens: 800,
-              responseMimeType: 'application/json',
-              thinkingConfig: { thinkingBudget: 0 }
+              responseMimeType: 'application/json'
             }
           }),
           signal: AbortSignal.timeout(12000)
