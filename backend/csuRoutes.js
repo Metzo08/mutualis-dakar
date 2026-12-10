@@ -475,7 +475,7 @@ router.get('/api/offline-cards-vault', async (req, res) => {
               b.phone, b.address, b.mutuelle_name, b.department, b.msd_code, b.package_type,
               b.cmu_number, b.numero_adherent, b.school_name, b.status, b.card_status, b.created_at,
               (b.photo_url IS NOT NULL AND b.photo_url <> '') AS has_photo,
-              MIN(COALESCE(NULLIF(TRIM(c.period_start), ''), c.created_at::text)) FILTER (WHERE LOWER(COALESCE(c.status, '')) = 'paid') AS first_paid_at
+              MIN(COALESCE(NULLIF(TRIM(c.period_start::text), ''), c.created_at::text)) FILTER (WHERE LOWER(COALESCE(c.status, '')) = 'paid') AS first_paid_at
        FROM beneficiaries b
        LEFT JOIN cotisations c ON c.beneficiary_id = b.id
        WHERE COALESCE(TRIM(b.merged_into), '') = ''
