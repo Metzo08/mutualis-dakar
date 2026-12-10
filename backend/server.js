@@ -1767,7 +1767,7 @@ REPÈRES DE WOLOF NATUREL DE DAKAR :
 - Ne fais JAMAIS de traduction mot-à-mot artificielle du français.
 RÈGLES STRICTES :
 1. Comprends précisément la question réelle de l'utilisateur et l'historique de conversation.
-2. Réponds DIRECTEMENT à sa question exacte en VRAI WOLOF DE DAKAR naturel, clair, respectueux et fluide (1 à 2 phrases très courtes, 14 à 24 mots maximum pour une lecture vocale rapide). N'invente jamais de faux mots wolof et ne parle JAMAIS anglais.
+2. Réponds DIRECTEMENT à sa question exacte en VRAI WOLOF DE DAKAR naturel, complet, chaleureux et fluide (2 à 3 phrases naturelles et bien développées, 30 à 48 mots, jamais trop sec ni tronqué). N'invente jamais de faux mots wolof et ne parle JAMAIS anglais.
 3. Ne répète JAMAIS une phrase déjà dite dans l'historique. Zéro markdown (*, #, puces, tirets longs), zéro JSON, zéro emoji.`
       : `Tu es Zahara, conseillère santé humaine, intelligente et chaleureuse de SenMutuelles (UNAMUSC Sénégal).
 Tu parles UNIQUEMENT Français et Wolof (JAMAIS d'anglais).
@@ -1936,7 +1936,7 @@ Tu parles UNIQUEMENT Wolof de Dakar et Français (JAMAIS d'anglais).
 Faits officiels : Formule Individuelle 4 500 FCFA/an (en wolof : "diourome nieutt temerr" ci at mi — 1 000 FCFA carte + 3 500 FCFA cotisation), Familiale 1 000 + 3 500/membre, Wave/Orange Money, hôpitaux agréés 80-100% (Principal, Fann, Le Dantec, Abass Ndao, Dalal Jamm), pharmacie 50% génériques sur ordonnance 48h, maternité 100% gratuite, télémédecine vidéo HD, élèves/daaras 1 000 FCFA/an, réactivation 10 500 FCFA. Date Dakar : ${temporal.dakarDateStr}, ${temporal.dakarTimeStr}.
 ${historyBlock ? `Historique récent :\n${historyBlock}\n` : ''}
 Réponds STRICTEMENT en JSON valide (sans bloc markdown) avec 3 champs :
-{"transcript":"ce que l'utilisateur a dit exactement","replyLang":"wo|fr","response":"ta réponse directe, naturelle et chaleureuse en 1 à 2 phrases très courtes (max 22 mots pour que la synthèse vocale soit ultra-rapide — en vrai Wolof de Dakar en disant diourome nieutt temerr pour 4 500 FCFA si l'utilisateur parle Wolof, en Français s'il parle Français, JAMAIS en anglais), sans répéter l'historique, sans emoji"}
+{"transcript":"ce que l'utilisateur a dit exactement","replyLang":"wo|fr","response":"ta réponse directe, complète, naturelle et chaleureuse en 2 à 3 phrases fluides (30 à 48 mots, jamais trop courte ni abrupte — en vrai Wolof de Dakar en disant diourome nieutt temerr pour 4 500 FCFA si l'utilisateur parle Wolof, en Français s'il parle Français, JAMAIS en anglais), sans répéter l'historique, sans emoji"}
 Si l'audio est vide, inaudible ou juste du bruit ambiant, renvoie {"silentRetry":true}.`;
 
         const gemAudioUrl = `https://generativelanguage.googleapis.com/v1beta/models/${geminiModel}:generateContent?key=${encodeURIComponent(String(process.env.GEMINI_API_KEY || '').trim())}`;
@@ -1953,7 +1953,7 @@ Si l'audio est vide, inaudible ou juste du bruit ambiant, renvoie {"silentRetry"
             }],
             generationConfig: {
               temperature: 0.35,
-              maxOutputTokens: 280,
+              maxOutputTokens: 450,
               responseMimeType: 'application/json'
             }
           }),
