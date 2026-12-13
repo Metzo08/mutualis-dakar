@@ -357,6 +357,8 @@ export default function VerifyCard({ setView = null, citizenUser = null, setCiti
   // '' = pas d'erreur | 'MOBILE_PHOTO_MODE' | 'DENIED' | 'PHOTO_NO_QR'
   const [cameraError, setCameraError] = useState('');
   const [torchNotice, setTorchNotice] = useState('');
+  const [zoomLevel, setZoomLevel] = useState(1);
+  const [zoomCaps, setZoomCaps] = useState(null); // { min, max, step }
 
   // Débloquer l'AudioContext dès le geste utilisateur (nécessaire sur iOS/Android)
   const unlockScanAudio = () => {
@@ -455,6 +457,24 @@ export default function VerifyCard({ setView = null, citizenUser = null, setCiti
       const zData = zCtx.getImageData(0, 0, zoomDim, zoomDim);
       const passB = tryJsQr(zData, zoomDim, zoomDim);
       if (passB) return passB;
+    }
+
+    // Passe B2 : zoom central profond 38% (détection des QR codes tenus loin)
+    const deepCrop = Math.round(Math.min(srcW, srcH) * 0.38);
+    if (deepCrop >= 60) {
+      const dsx = Math.round((srcW - deepCrop) / 2);
+      const dsy = Math.round((srcH - deepCrop) / 2);
+      const deepDim = 600;
+      const dCanvas = document.createElement('canvas');
+      dCanvas.width = deepDim;
+      dCanvas.height = deepDim;
+      const dCtx = dCanvas.getContext('2d', { willReadFrequently: true });
+      dCtx.imageSmoothingEnabled = true;
+      dCtx.imageSmoothingQuality = 'high';
+      dCtx.drawImage(sourceEl, dsx, dsy, deepCrop, deepCrop, 0, 0, deepDim, deepDim);
+      const dData = dCtx.getImageData(0, 0, deepDim, deepDim);
+      const passB2 = tryJsQr(dData, deepDim, deepDim);
+      if (passB2) return passB2;
     }
 
     // Passe C : Défloutage (Unsharp / Noyau de netteté 3×3) + étirement de contraste + binarisation adaptative
@@ -564,24 +584,85 @@ export default function VerifyCard({ setView = null, citizenUser = null, setCiti
     rafRef.current = requestAnimationFrame(scanFrame);
   };
 
-  const toggleTorch = async () => {
-    setTorchNotice('');
+  const applyCameraZoom = async (targetZoom) => {
     try {
       const track = streamRef.current && streamRef.current.getVideoTracks && streamRef.current.getVideoTracks()[0];
-      if (!track || !track.applyConstraints) {
-        setTorchNotice('Lampe torche non disponible sur cet appareil.');
-        return;
-      }
-      const next = !torchOn;
+      if (!track || !track.applyConstraints || !zoomCaps) return;
+      const clamped = Math.min(zoomCaps.max, Math.max(zoomCaps.min, targetZoom));
+      await track.applyConstraints({ advanced: [{ zoom: clamped }] });
+      setZoomLevel(Number(clamped.toFixed(1)));
+    } catch {}
+  };
+
+  const toggleTorch = async () => {
+    setTorchNotice('');
+    const next = !torchOn;
+    const tryEnableOnTrack = async (track) => {
+      if (!track || !track.applyConstraints) return false;
+      const caps = track.getCapabilities ? track.getCapabilities() : {};
       try {
         await track.applyConstraints({ advanced: [{ torch: next }] });
       } catch {
-        await track.applyConstraints({ torch: next });
+        try {
+          await track.applyConstraints({ torch: next });
+        } catch {
+          return false;
+        }
       }
-      setTorchOn(next);
+      const settings = track.getSettings ? track.getSettings() : {};
+      if (typeof settings.torch === 'boolean') return settings.torch === next;
+      return Boolean(caps && caps.torch);
+    };
+
+    try {
+      const currentTrack = streamRef.current && streamRef.current.getVideoTracks && streamRef.current.getVideoTracks()[0];
+      const okCurrent = await tryEnableOnTrack(currentTrack);
+      if (okCurrent) {
+        setTorchOn(next);
+        return;
+      }
+
+      // Sur Samsung / Android multi-objectifs : la caméra ouverte par défaut (ultra-grand-angle) n'a pas de flash LED.
+      // On bascule automatiquement sur l'objectif arrière principal qui expose la torche matérielle.
+      if (next && navigator.mediaDevices && navigator.mediaDevices.enumerateDevices) {
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        const rearCams = devices.filter((d) =>
+          d.kind === 'videoinput' &&
+          !/front|selfie|user/i.test(d.label || '')
+        );
+        for (const cam of rearCams) {
+          if (currentTrack && currentTrack.getSettings && currentTrack.getSettings().deviceId === cam.deviceId) continue;
+          let candidateStream = null;
+          try {
+            candidateStream = await navigator.mediaDevices.getUserMedia({
+              video: { deviceId: { exact: cam.deviceId }, width: { ideal: 1920 }, height: { ideal: 1080 } }
+            });
+            const candTrack = candidateStream.getVideoTracks()[0];
+            const candCaps = candTrack.getCapabilities ? candTrack.getCapabilities() : {};
+            if (candCaps && candCaps.torch) {
+              await candTrack.applyConstraints({ advanced: [{ torch: true }] });
+              if (streamRef.current) streamRef.current.getTracks().forEach((t) => t.stop());
+              streamRef.current = candidateStream;
+              if (videoRef.current) {
+                videoRef.current.srcObject = candidateStream;
+                videoRef.current.play().catch(() => {});
+              }
+              if (candCaps.zoom) {
+                setZoomCaps({ min: candCaps.zoom.min || 1, max: candCaps.zoom.max || 4, step: candCaps.zoom.step || 0.1 });
+              }
+              setTorchAvailable(true);
+              setTorchOn(true);
+              return;
+            }
+          } catch {}
+          if (candidateStream) candidateStream.getTracks().forEach((t) => t.stop());
+        }
+      }
+
+      setTorchNotice('Flash LED non exposé par ce navigateur : utilisez "Prendre le QR code en photo" (flash appareil photo).');
     } catch (err) {
       console.warn('Lampe torche indisponible:', err);
-      setTorchNotice('Lampe torche non supportée par ce navigateur ou cet appareil.');
+      setTorchNotice('Flash LED indisponible dans ce navigateur : utilisez le bouton Photo ci-dessous.');
     }
   };
 
@@ -633,11 +714,19 @@ export default function VerifyCard({ setView = null, citizenUser = null, setCiti
       try {
         let stream;
         try {
+          // Préférer l'objectif arrière principal (évite l'ultra-grand-angle sans flash sur Samsung)
+          let preferredDeviceId = null;
+          try {
+            const devs = await navigator.mediaDevices.enumerateDevices();
+            const rearList = devs.filter((d) => d.kind === 'videoinput' && /back|rear|environment/i.test(d.label || '') && !/wide|ultra|macro|tele/i.test(d.label || ''));
+            if (rearList.length > 0) preferredDeviceId = rearList[0].deviceId;
+          } catch {}
+
           stream = await navigator.mediaDevices.getUserMedia({
             video: {
-              facingMode: { ideal: 'environment' },
-              width: { ideal: 1280 },
-              height: { ideal: 720 },
+              ...(preferredDeviceId ? { deviceId: { exact: preferredDeviceId } } : { facingMode: { ideal: 'environment' } }),
+              width: { ideal: 1920 },
+              height: { ideal: 1080 },
               frameRate: { ideal: 30 },
               focusMode: { ideal: 'continuous' }
             }
@@ -666,6 +755,21 @@ export default function VerifyCard({ setView = null, citizenUser = null, setCiti
             }
             const caps = track.getCapabilities ? track.getCapabilities() : {};
             setTorchAvailable(Boolean(caps && caps.torch));
+            if (caps && caps.zoom) {
+              const zMin = caps.zoom.min || 1;
+              const zMax = caps.zoom.max || 4;
+              setZoomCaps({ min: zMin, max: zMax, step: caps.zoom.step || 0.1 });
+              // Zoom optique léger 1.5x par défaut pour capter les QR codes même éloignés
+              const initZ = Math.min(zMax, Math.max(zMin, 1.5));
+              if (initZ > zMin && track.applyConstraints) {
+                track.applyConstraints({ advanced: [{ zoom: initZ }] }).then(() => setZoomLevel(Number(initZ.toFixed(1)))).catch(() => {});
+              } else {
+                setZoomLevel(zMin);
+              }
+            } else {
+              setZoomCaps(null);
+              setZoomLevel(1);
+            }
           }
         } catch {}
 
@@ -1927,6 +2031,22 @@ export default function VerifyCard({ setView = null, citizenUser = null, setCiti
                   <ProIcon name="zap" size={16} />
                   <span>{torchOn ? 'Torche allumée (éteindre)' : 'Allumer la torche (zone sombre)'}</span>
                 </button>
+                {zoomCaps && zoomCaps.max > 1 && (
+                  <div className="d-flex align-items-center gap-1.5 mt-1">
+                    <span style={{ fontSize: '0.72rem', color: '#94a3b8', fontWeight: 700 }}>Zoom QR :</span>
+                    {[1, 2, 3].filter((z) => z <= zoomCaps.max + 0.1).map((z) => (
+                      <button
+                        key={z}
+                        type="button"
+                        onClick={() => applyCameraZoom(z)}
+                        className={`btn btn-sm fw-bold px-2.5 py-0.5 ${Math.abs(zoomLevel - z) < 0.35 ? 'btn-success' : 'btn-outline-light'}`}
+                        style={{ borderRadius: '8px', fontSize: '0.74rem' }}
+                      >
+                        {z}x
+                      </button>
+                    ))}
+                  </div>
+                )}
                 {torchNotice && (
                   <small style={{ color: '#f59e0b', fontSize: '0.74rem', fontWeight: 600 }}>
                     {torchNotice}
