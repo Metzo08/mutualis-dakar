@@ -250,13 +250,88 @@ export default function Telemedicine({
     localStorage.getItem('cmu-cotisation-suspended') === 'true'
   );
 
-  // Assuré actif (Chargement dynamique depuis le scan QR / Vérification de carte)
-  const storedTargetCmu = localStorage.getItem('telemed_target_cmu');
-  const storedTargetName = localStorage.getItem('telemed_target_name');
+  // Liste réelle des assurés (pour permettre au Super Admin / Agent de sélectionner n'importe quel assuré en base)
+  const [realBeneficiaries, setRealBeneficiaries] = useState([]);
+  const [beneficiarySearch, setBeneficiarySearch] = useState('');
+  const [selectedBeneficiaryCmu, setSelectedBeneficiaryCmu] = useState(() => {
+    const stored = localStorage.getItem('telemed_target_cmu') || '';
+    return stored && stored !== 'DKR_260001.0.41' ? stored : '';
+  });
 
-  const activeCmuNumber = storedTargetCmu || citizenUser?.cmu_number || citizenUser?.cmuNumber || 'DKR_260001.0.41';
-  const activeFirstName = storedTargetName ? storedTargetName.trim().split(' ')[0] : (citizenUser?.first_name || citizenUser?.firstName || 'Ibrahima');
-  const activeLastName = storedTargetName ? storedTargetName.trim().split(' ').slice(1).join(' ') : (citizenUser?.last_name || citizenUser?.lastName || 'NDIONE');
+  useEffect(() => {
+    if (!isSuperAdmin && !isAgent) return undefined;
+    let cancelled = false;
+    const token = localStorage.getItem('cmu-token') || '';
+    const base = window.API_BASE_URL || '';
+    fetch(`${base}/api/beneficiaries?limit=1000`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {}
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((payload) => {
+        if (cancelled || !payload) return;
+        const rows = Array.isArray(payload.data) ? payload.data : (Array.isArray(payload) ? payload : []);
+        const normalized = rows
+          .map((b) => {
+            const cmu = String(b.cmu_number || b.cmuNumber || b.cardCode || '').trim();
+            const first = String(b.first_name || b.firstName || '').trim();
+            const last = String(b.last_name || b.lastName || '').trim();
+            const full = String(b.full_name || b.fullName || `${first} ${last}`).trim();
+            return {
+              id: b.id,
+              cmuNumber: cmu,
+              firstName: first || full.split(' ')[0] || '',
+              lastName: last || full.split(' ').slice(1).join(' ') || '',
+              fullName: full || cmu,
+              mutuelle: b.mutuelle || b.mutuelle_name || ''
+            };
+          })
+          .filter((b) => b.cmuNumber && b.cmuNumber !== 'DKR_260001.0.41');
+        setRealBeneficiaries(normalized);
+        setSelectedBeneficiaryCmu((prev) => {
+          if (prev && normalized.some((b) => b.cmuNumber === prev)) return prev;
+          return normalized[0]?.cmuNumber || '';
+        });
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [isSuperAdmin, isAgent]);
+
+  const filteredRealBeneficiaries = useMemo(() => {
+    const q = beneficiarySearch.trim().toLowerCase();
+    if (!q) return realBeneficiaries;
+    return realBeneficiaries.filter((b) =>
+      b.fullName.toLowerCase().includes(q) ||
+      b.cmuNumber.toLowerCase().includes(q) ||
+      (b.mutuelle || '').toLowerCase().includes(q)
+    );
+  }, [realBeneficiaries, beneficiarySearch]);
+
+  const selectedBeneficiaryObj = useMemo(() => {
+    if (!selectedBeneficiaryCmu) return null;
+    return realBeneficiaries.find((b) => b.cmuNumber === selectedBeneficiaryCmu) || null;
+  }, [realBeneficiaries, selectedBeneficiaryCmu]);
+
+  // Assuré actif (Chargement dynamique : assuré sélectionné en base, assuré connecté, ou scan QR)
+  const rawStoredCmu = localStorage.getItem('telemed_target_cmu');
+  const storedTargetCmu = rawStoredCmu && rawStoredCmu !== 'DKR_260001.0.41' ? rawStoredCmu : '';
+  const storedTargetName = storedTargetCmu ? (localStorage.getItem('telemed_target_name') || '') : '';
+
+  const activeCmuNumber =
+    selectedBeneficiaryObj?.cmuNumber ||
+    citizenUser?.cmu_number ||
+    citizenUser?.cmuNumber ||
+    storedTargetCmu ||
+    'Non sélectionné';
+  const activeFirstName =
+    selectedBeneficiaryObj?.firstName ||
+    citizenUser?.first_name ||
+    citizenUser?.firstName ||
+    (storedTargetName ? storedTargetName.trim().split(' ')[0] : 'Sélectionnez');
+  const activeLastName =
+    selectedBeneficiaryObj?.lastName ||
+    citizenUser?.last_name ||
+    citizenUser?.lastName ||
+    (storedTargetName ? storedTargetName.trim().split(' ').slice(1).join(' ') : 'un assuré');
 
   // Département d'affectation de l'Agent UD
   const agentDept = agentUser?.department || agentUser?.assignedDepartment || agentUser?.assigned_department || citizenUser?.department || 'Dakar Centre';
@@ -3317,6 +3392,59 @@ export default function Telemedicine({
                 <small style={{ color: '#94a3b8', fontSize: '0.84rem' }}>
                   Prise en charge active : <strong style={{ color: '#34d399' }}>80% soins &amp; 50% pharmacie (tiers-payant UNAMUSC)</strong>
                 </small>
+                {(isSuperAdmin || isAgent) && (
+                  <div style={{ marginTop: '0.85rem', display: 'flex', flexWrap: 'wrap', gap: '0.5rem', alignItems: 'center' }}>
+                    <input
+                      type="text"
+                      value={beneficiarySearch}
+                      onChange={(e) => setBeneficiarySearch(e.target.value)}
+                      placeholder="Rechercher un assuré (nom ou N° CSU)..."
+                      style={{
+                        background: 'rgba(15, 23, 42, 0.9)',
+                        color: '#f8fafc',
+                        border: '1px solid rgba(56, 189, 248, 0.35)',
+                        borderRadius: '10px',
+                        padding: '0.45rem 0.75rem',
+                        fontSize: '0.8rem',
+                        minWidth: '210px'
+                      }}
+                    />
+                    <select
+                      aria-label="Sélectionner un assuré"
+                      value={selectedBeneficiaryCmu}
+                      onChange={(e) => {
+                        const code = e.target.value;
+                        setSelectedBeneficiaryCmu(code);
+                        const found = realBeneficiaries.find((b) => b.cmuNumber === code);
+                        if (found) {
+                          localStorage.setItem('telemed_target_cmu', found.cmuNumber);
+                          localStorage.setItem('telemed_target_name', found.fullName);
+                        }
+                      }}
+                      style={{
+                        background: '#0f172a',
+                        color: '#f8fafc',
+                        border: '1px solid rgba(16, 185, 129, 0.45)',
+                        borderRadius: '10px',
+                        padding: '0.45rem 0.8rem',
+                        fontSize: '0.82rem',
+                        fontWeight: 600,
+                        minWidth: '260px',
+                        maxWidth: '100%'
+                      }}
+                    >
+                      {filteredRealBeneficiaries.length === 0 ? (
+                        <option value="">Chargement des assurés...</option>
+                      ) : (
+                        filteredRealBeneficiaries.map((b) => (
+                          <option key={b.id || b.cmuNumber} value={b.cmuNumber}>
+                            {b.fullName} — {b.cmuNumber}{b.mutuelle ? ` (${b.mutuelle})` : ''}
+                          </option>
+                        ))
+                      )}
+                    </select>
+                  </div>
+                )}
               </div>
             </div>
 
@@ -3874,7 +4002,7 @@ export default function Telemedicine({
                     {isCitizen ? (
                       <>Affichage de <strong>{startItem}</strong> à <strong>{endItem}</strong> sur <strong>{totalVolume}</strong> téléconsultation(s) personnelle(s)</>
                     ) : (
-                      <>Affichage de <strong>{startItem}</strong> à <strong>{endItem}</strong> sur <strong>420</strong> téléconsultations (Page {safePage} sur 42)</>
+                      <>Affichage de <strong>{startItem}</strong> à <strong>{endItem}</strong> sur <strong>{totalVolume}</strong> téléconsultation(s) (Page {safePage} sur {Math.max(1, totalPages)})</>
                     )}
                   </span>
                   {totalPages > 1 && (
