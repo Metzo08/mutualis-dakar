@@ -15,7 +15,12 @@ import ProIcon from '../components/ProIcon';
 // médecins, pharmaciens et agents pour vérifier instantanément une carte scannée
 // et exécuter les actions médicales directes (Garantie, Ordonnance, Télémédecine, Radios, Antécédents).
 
-export default function VerifyCard({ setView = null, citizenUser = null, setCitizenUser = null }) {
+export default function VerifyCard({ setView = null, citizenUser = null, setCitizenUser = null, portalMode = null, agentUser = null }) {
+  const isSuperAdmin =
+    portalMode === 'superadmin' ||
+    String(agentUser?.role || '').toLowerCase() === 'superadmin' ||
+    String(agentUser?.role || '').toLowerCase() === 'super_admin' ||
+    agentUser?.isSuperAdmin === true;
   const [cmuNumber, setCmuNumber] = useState('');
   const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -1740,28 +1745,30 @@ export default function VerifyCard({ setView = null, citizenUser = null, setCiti
           </div>
         )}
 
-        {/* Barre d'état de vérification hors-ligne chiffrée */}
-        <div className="mt-3 pt-3 border-top d-flex flex-wrap align-items-center justify-content-between gap-2" style={{ borderColor: 'var(--border-color)', fontSize: '0.8rem' }}>
-          <div className="d-flex align-items-center gap-2" style={{ color: isOfflineNow ? '#b45309' : '#047857', fontWeight: 700 }}>
-            <ProIcon name={isOfflineNow ? 'shield-alert' : 'shield-check'} size={15} />
-            <span>
-              {isOfflineNow
-                ? `Mode hors-ligne actif · ${offlineMeta.count > 0 ? `${offlineMeta.count} cartes prêtes sans réseau` : 'aucune carte encore synchronisée'}`
-                : `Vérification hors-ligne prête (${offlineMeta.count} cartes chiffrées en cache${offlineMeta.syncedAt ? `, maj ${new Date(offlineMeta.syncedAt).toLocaleDateString('fr-FR')}` : ''})`}
-            </span>
+        {/* Barre d'état de vérification hors-ligne chiffrée — réservée exclusivement au Super Admin */}
+        {isSuperAdmin && (
+          <div className="mt-3 pt-3 border-top d-flex flex-wrap align-items-center justify-content-between gap-2" style={{ borderColor: 'var(--border-color)', fontSize: '0.8rem' }}>
+            <div className="d-flex align-items-center gap-2" style={{ color: isOfflineNow ? '#b45309' : '#047857', fontWeight: 700 }}>
+              <ProIcon name={isOfflineNow ? 'shield-alert' : 'shield-check'} size={15} />
+              <span>
+                {isOfflineNow
+                  ? `Mode hors-ligne actif · ${offlineMeta.count > 0 ? `${offlineMeta.count} cartes prêtes sans réseau` : 'aucune carte encore synchronisée'}`
+                  : `Vérification hors-ligne prête (${offlineMeta.count} cartes chiffrées en cache${offlineMeta.syncedAt ? `, maj ${new Date(offlineMeta.syncedAt).toLocaleDateString('fr-FR')}` : ''})`}
+              </span>
+            </div>
+            {!isOfflineNow && (
+              <button
+                type="button"
+                className="btn btn-outline-success btn-sm fw-bold py-1 px-2.5"
+                style={{ borderRadius: '10px', fontSize: '0.76rem' }}
+                disabled={offlineSyncing}
+                onClick={() => refreshOfflineVault(true)}
+              >
+                {offlineSyncing ? 'Synchronisation...' : 'Synchroniser hors-ligne'}
+              </button>
+            )}
           </div>
-          {!isOfflineNow && (
-            <button
-              type="button"
-              className="btn btn-outline-success btn-sm fw-bold py-1 px-2.5"
-              style={{ borderRadius: '10px', fontSize: '0.76rem' }}
-              disabled={offlineSyncing}
-              onClick={() => refreshOfflineVault(true)}
-            >
-              {offlineSyncing ? 'Synchronisation...' : 'Synchroniser hors-ligne'}
-            </button>
-          )}
-        </div>
+        )}
       </div>
 
       {/* MODALE CAMÉRA SCANNER (React Portal) — 2 modes :
