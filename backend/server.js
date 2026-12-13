@@ -912,6 +912,18 @@ app.post('/api/adhesions', validate(adhesionSchema), async (req, res) => {
       }
       photoValue = photoCheck.normalizedUrl;
     }
+    // Validation stricte des photos des membres de la famille (si fournies)
+    if (Array.isArray(familyMembers)) {
+      for (const m of familyMembers) {
+        if (m && typeof m.photoUrl === 'string' && m.photoUrl.trim().length > 0) {
+          const mCheck = validateUploadedImage(m.photoUrl);
+          if (!mCheck.ok) {
+            return res.status(400).json({ error: `Photo famille refusée : ${mCheck.error}` });
+          }
+          m.photoUrl = mCheck.normalizedUrl;
+        }
+      }
+    }
     const ONLINE_LOT_CODE = 'ADH-EN-LIGNE';
     const ONLINE_LOT_LABEL = 'Adhésions en ligne (Portail adhérent)';
 

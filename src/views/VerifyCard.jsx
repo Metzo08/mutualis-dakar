@@ -543,22 +543,43 @@ export default function VerifyCard({ setView = null, citizenUser = null, setCiti
     return null;
   };
 
-  // Balayage haute réactivité (BarcodeDetector natif à chaque frame + jsQR rapide & anti-faible-luminosité)
+  // Balayage pyramide multi-zoom ultra réactif :
+  // - Sur Android/Chrome (BarcodeDetector natif MLKit) : alterne 100% / 50% (2x) / 28% (3.5x)
+  //   hors du thread principal pour garder 30 ips fluides et capter les QR codes même très loin.
+  // - Sur Safari/Firefox (sans BarcodeDetector) : jsQR rapide sur crop central 35% puis plein cadre.
   const scanFrame = () => {
     if (!liveScanRef.current || !videoRef.current || !canvasScanRef.current) return;
     const v = videoRef.current;
     if (v.readyState >= 2 && v.videoWidth > 0) {
       setCameraActive(true);
       frameCountRef.current += 1;
+      const hasNativeDetector = typeof window !== 'undefined' && 'BarcodeDetector' in window;
 
-      // 1. Détection matérielle native à chaque frame disponible (ultra rapide sur Android/Chrome)
-      if (typeof window !== 'undefined' && 'BarcodeDetector' in window && !barcodeBusyRef.current) {
+      if (hasNativeDetector && !barcodeBusyRef.current) {
         barcodeBusyRef.current = true;
         try {
           if (!barcodeDetectorRef.current) {
             barcodeDetectorRef.current = new window.BarcodeDetector({ formats: ['qr_code'] });
           }
-          barcodeDetectorRef.current.detect(v)
+          const phase = frameCountRef.current % 3;
+          let targetSource = v;
+          if (phase !== 0) {
+            // Pyramide multi-zoom sur le canvas partagé : phase 1 = 50% (zoom 2x), phase 2 = 28% (zoom 3.5x)
+            const ratio = phase === 1 ? 0.50 : 0.28;
+            const cSize = Math.max(80, Math.round(Math.min(v.videoWidth, v.videoHeight) * ratio));
+            const sx = Math.round((v.videoWidth - cSize) / 2);
+            const sy = Math.round((v.videoHeight - cSize) / 2);
+            const outDim = 540;
+            const c = canvasScanRef.current;
+            if (c.width !== outDim) c.width = outDim;
+            if (c.height !== outDim) c.height = outDim;
+            const ctx = c.getContext('2d', { willReadFrequently: false });
+            ctx.imageSmoothingEnabled = true;
+            ctx.imageSmoothingQuality = 'high';
+            ctx.drawImage(v, sx, sy, cSize, cSize, 0, 0, outDim, outDim);
+            targetSource = c;
+          }
+          barcodeDetectorRef.current.detect(targetSource)
             .then((barcodes) => {
               if (liveScanRef.current && barcodes && barcodes.length > 0 && barcodes[0].rawValue) {
                 handleDecoded(barcodes[0].rawValue);
@@ -571,10 +592,10 @@ export default function VerifyCard({ setView = null, citizenUser = null, setCiti
         }
       }
 
-      // 2. Décodage logiciel jsQR haute sensibilité (zoom central + renforcement contraste en zone sombre)
-      if (frameCountRef.current % 2 === 0) {
-        const thorough = frameCountRef.current % 4 === 0;
-        const decoded = decodeBlurryQrCanvas(v, v.videoWidth, v.videoHeight, { thorough, binaryMulti: thorough });
+      // Repli logiciel jsQR léger (uniquement si BarcodeDetector absent ou 1 frame sur 8 en soutien)
+      if (!hasNativeDetector ? (frameCountRef.current % 2 === 0) : (frameCountRef.current % 10 === 0)) {
+        const thorough = !hasNativeDetector && frameCountRef.current % 6 === 0;
+        const decoded = decodeBlurryQrCanvas(v, v.videoWidth, v.videoHeight, { thorough, binaryMulti: false });
         if (decoded) {
           handleDecoded(decoded);
           return;
@@ -1997,7 +2018,7 @@ export default function VerifyCard({ setView = null, citizenUser = null, setCiti
                     <div style={{ position: 'absolute', left: 0, right: 0, height: '3px', background: '#10b981', boxShadow: '0 0 12px #34d399', animation: 'scanPulse 2s infinite ease-in-out' }} />
                   </div>
                   <div style={{ position: 'relative', zIndex: 3, marginTop: '8px', background: 'rgba(2, 44, 34, 0.88)', color: '#ecfdf5', padding: '4px 10px', borderRadius: '999px', fontSize: '0.72rem', fontWeight: 700, border: '1px solid rgba(52, 211, 153, 0.45)' }}>
-                    Approchez ou éloignez légèrement la carte — lecture assistée anti-flou active
+                    Détection longue distance active (multi-zoom 1x · 2x · 3.5x · toutes positions)
                   </div>
                 </div>
               )}

@@ -7,15 +7,18 @@ const crypto = require('crypto');
  *  SenMutuelles — Défense Uploads & Images Piégées
  *  (Skill SEN-E-AGENCE : secure-file-upload-defense)
  * ============================================================
- *  Applique les 4 protections obligatoires côté serveur :
- *   1. Vérification des MAGIC BYTES binaires réels (JPEG / PNG / WebP / GIF)
- *      — rejette tout script PHP/JS/HTML/SVG renommé en .jpg ou forgé en data-URL.
- *   2. Limite stricte de taille binaire (2 Mo pour photos de profil / 5 Mo pièces).
+ *  Applique les 4 protections obligatoires côté serveur sur
+ *  TOUS les téléversements (photos assurés/familles, ordonnances,
+ *  devis, pièces justificatives, galerie) :
+ *   1. Vérification des MAGIC BYTES binaires réels (JPEG / PNG / WebP / GIF / PDF)
+ *      + scan anti-polyglot complet (tête + corps + fin de fichier).
+ *   2. Limite stricte de taille binaire (2 Mo photos / 5 Mo ordonnances & pièces).
  *   3. Génération d'un nom de fichier aléatoire cryptographique (UUID + ext vérifiée).
  *   4. En-têtes HTTP anti-exécution (X-Content-Type-Options: nosniff + CSP sandbox).
  */
 
 const DEFAULT_MAX_BYTES = 2 * 1024 * 1024; // 2 Mo pour photo d'identité
+const DOCUMENT_MAX_BYTES = 5 * 1024 * 1024; // 5 Mo pour ordonnances / devis / CNI
 
 const DANGEROUS_PATTERNS = [
   /<\?php/i,
@@ -25,14 +28,18 @@ const DANGEROUS_PATTERNS = [
   /<html\b/i,
   /onerror\s*=/i,
   /onload\s*=/i,
-  /javascript:/i
+  /javascript:/i,
+  /eval\s*\(/i
 ];
 
-/**
- * Détecte le vrai type MIME d'un buffer à partir de ses magic bytes binaires.
- * @param {Buffer} buf
- * @returns {{ mime: string, ext: string } | null}
- */
+const DANGEROUS_PDF_PATTERNS = [
+  /\/JavaScript\b/i,
+  /\/JS\b/i,
+  /\/Launch\b/i,
+  /\/OpenAction\b/i,
+  /\/AA\b/i
+];
+
 function detectImageFromMagicBytes(buf) {
   if (!Buffer.isBuffer(buf) || buf.length < 12) return null;
 
@@ -63,85 +70,105 @@ function detectImageFromMagicBytes(buf) {
   return null;
 }
 
-/**
- * Génère un nom de fichier aléatoire sûr (jamais le nom fourni par le client).
- * @param {string} ext
- * @returns {string}
- */
+function detectDocumentFromMagicBytes(buf) {
+  const img = detectImageFromMagicBytes(buf);
+  if (img) return img;
+  if (Buffer.isBuffer(buf) && buf.length >= 5 && buf.toString('ascii', 0, 5) === '%PDF-') {
+    return { mime: 'application/pdf', ext: 'pdf' };
+  }
+  return null;
+}
+
+function containsPolyglotPayload(buf, isPdf = false) {
+  // Inspecter l'intégralité du buffer (tête, corps et queue) contre les polyglots
+  const fullLatin1 = buf.toString('latin1');
+  for (const pat of DANGEROUS_PATTERNS) {
+    if (pat.test(fullLatin1)) return true;
+  }
+  if (isPdf) {
+    for (const pat of DANGEROUS_PDF_PATTERNS) {
+      if (pat.test(fullLatin1)) return true;
+    }
+  }
+  return false;
+}
+
 function generateSafeFilename(ext = 'webp') {
-  const safeExt = ['jpg', 'png', 'webp', 'gif'].includes(ext) ? ext : 'jpg';
+  const safeExt = ['jpg', 'png', 'webp', 'gif', 'pdf'].includes(ext) ? ext : 'jpg';
   return `${crypto.randomUUID()}.${safeExt}`;
 }
 
-/**
- * Valide une photo soumise (data-URL image base64 ou chemin/URL interne sûr).
- * Rejette toute image piégée (script déguisé, SVG, payload HTML, taille excessive).
- *
- * @param {string} input
- * @param {{ maxBytes?: number }} [opts]
- * @returns {{ ok: boolean, error?: string, normalizedUrl?: string, mime?: string, ext?: string, safeFilename?: string, byteSize?: number }}
- */
-function validateUploadedImage(input, opts = {}) {
-  const maxBytes = opts.maxBytes || DEFAULT_MAX_BYTES;
+function validateUploadedMedia(input, opts = {}) {
+  const allowPdf = Boolean(opts.allowPdf);
+  const maxBytes = opts.maxBytes || (allowPdf ? DOCUMENT_MAX_BYTES : DEFAULT_MAX_BYTES);
   const raw = String(input || '').trim();
   if (!raw) {
-    return { ok: false, error: 'Photo manquante.' };
+    return { ok: false, error: 'Fichier manquant.' };
   }
 
-  // Chemin relatif interne déjà contrôlé (ex: /photos/..., /api/beneficiaries/123/photo)
+  // Chemin relatif interne déjà contrôlé
   if (raw.startsWith('/') && !raw.startsWith('//') && !raw.includes('..')) {
-    if (/\.(php|js|html|htm|svg|exe|sh)(\?|$)/i.test(raw)) {
+    if (/\.(php|js|html|htm|svg|exe|sh|bat|cmd|jsp|asp)(\?|$)/i.test(raw)) {
       return { ok: false, error: 'Type de fichier interne non autorisé.' };
     }
     return { ok: true, normalizedUrl: raw, mime: 'image/jpeg', ext: 'jpg', safeFilename: generateSafeFilename('jpg'), byteSize: 0 };
   }
 
-  // URL HTTPS externe sûre (uniquement sans extension exécutable)
+  // URL HTTPS externe sûre (sans extension exécutable)
   if (raw.startsWith('https://')) {
-    if (/\.(php|js|html|htm|svg|exe|sh)(\?|$)/i.test(raw)) {
+    if (/\.(php|js|html|htm|svg|exe|sh|bat|cmd|jsp|asp)(\?|$)/i.test(raw)) {
       return { ok: false, error: 'URL de fichier exécutable refusée.' };
     }
     return { ok: true, normalizedUrl: raw, mime: 'image/jpeg', ext: 'jpg', safeFilename: generateSafeFilename('jpg'), byteSize: 0 };
   }
 
-  // Data-URL base64 : inspection binaire stricte (magic bytes + anti-polyglot)
+  // Data-URL base64 : inspection binaire stricte (magic bytes + anti-polyglot intégral)
   const match = raw.match(/^data:([^;]+);base64,([A-Za-z0-9+/=\s]+)$/);
   if (!match) {
-    return { ok: false, error: 'Format de photo invalide. Seules les images JPEG, PNG ou WebP sont acceptées.' };
+    return {
+      ok: false,
+      error: allowPdf
+        ? 'Format invalide. Seuls les fichiers JPEG, PNG, WebP ou PDF sont acceptés.'
+        : 'Format de photo invalide. Seules les images JPEG, PNG ou WebP sont acceptées.'
+    };
   }
 
   const declaredMime = match[1].toLowerCase().trim();
-  if (declaredMime.includes('svg') || declaredMime.includes('html') || declaredMime.includes('javascript')) {
-    return { ok: false, error: 'Format actif (SVG/HTML/JS) interdit pour des raisons de sécurité.' };
+  if (declaredMime.includes('svg') || declaredMime.includes('html') || declaredMime.includes('javascript') || declaredMime.includes('php')) {
+    return { ok: false, error: 'Format actif (SVG/HTML/JS/PHP) interdit pour des raisons de sécurité.' };
   }
 
   const b64Clean = match[2].replace(/\s+/g, '');
   const buffer = Buffer.from(b64Clean, 'base64');
 
+  if (buffer.length < 12) {
+    return { ok: false, error: 'Fichier vide ou corrompu.' };
+  }
+
   if (buffer.length > maxBytes) {
     const maxMb = (maxBytes / (1024 * 1024)).toFixed(1);
-    return { ok: false, error: `Image trop volumineuse (${(buffer.length / (1024 * 1024)).toFixed(2)} Mo). Limite maximale : ${maxMb} Mo.` };
+    return { ok: false, error: `Fichier trop volumineux (${(buffer.length / (1024 * 1024)).toFixed(2)} Mo). Limite maximale : ${maxMb} Mo.` };
   }
 
-  // Protection 1 : vérification réelle des MAGIC BYTES
-  const detected = detectImageFromMagicBytes(buffer);
+  const detected = allowPdf ? detectDocumentFromMagicBytes(buffer) : detectImageFromMagicBytes(buffer);
   if (!detected) {
-    return { ok: false, error: 'Image piégée ou corrompue détectée : la signature binaire réelle ne correspond pas à une image JPEG, PNG, WebP ou GIF valide.' };
+    return {
+      ok: false,
+      error: allowPdf
+        ? 'Fichier piégé ou non conforme détecté : la signature binaire réelle ne correspond pas à un JPEG, PNG, WebP, GIF ou PDF valide.'
+        : 'Image piégée ou corrompue détectée : la signature binaire réelle ne correspond pas à une image JPEG, PNG, WebP ou GIF valide.'
+    };
   }
 
-  // Anti-polyglot : inspecte les 4 premiers Ko en ASCII/UTF-8 pour détecter un script embarqué
-  const headText = buffer.subarray(0, Math.min(buffer.length, 4096)).toString('latin1');
-  for (const pat of DANGEROUS_PATTERNS) {
-    if (pat.test(headText)) {
-      return { ok: false, error: 'Contenu actif suspect détecté dans le fichier image (rejeté par la protection anti-polyglot).' };
-    }
+  if (containsPolyglotPayload(buffer, detected.ext === 'pdf')) {
+    return { ok: false, error: 'Contenu actif suspect détecté dans le fichier (rejeté par la protection anti-polyglot).' };
   }
 
-  // Reconstruit la data-URL avec le MIME réellement détecté par magic bytes
   const normalizedUrl = `data:${detected.mime};base64,${b64Clean}`;
   return {
     ok: true,
     normalizedUrl,
+    buffer,
     mime: detected.mime,
     ext: detected.ext,
     safeFilename: generateSafeFilename(detected.ext),
@@ -149,9 +176,14 @@ function validateUploadedImage(input, opts = {}) {
   };
 }
 
-/**
- * Applique les en-têtes HTTP anti-exécution sur toute réponse servant un média uploadé.
- */
+function validateUploadedImage(input, opts = {}) {
+  return validateUploadedMedia(input, { ...opts, allowPdf: false });
+}
+
+function validateUploadedDocument(input, opts = {}) {
+  return validateUploadedMedia(input, { ...opts, allowPdf: true, maxBytes: opts.maxBytes || DOCUMENT_MAX_BYTES });
+}
+
 function applySafeMediaHeaders(res, mime = 'image/jpeg') {
   res.set('Content-Type', mime);
   res.set('X-Content-Type-Options', 'nosniff');
@@ -161,8 +193,11 @@ function applySafeMediaHeaders(res, mime = 'image/jpeg') {
 
 module.exports = {
   detectImageFromMagicBytes,
+  detectDocumentFromMagicBytes,
   generateSafeFilename,
   validateUploadedImage,
+  validateUploadedDocument,
   applySafeMediaHeaders,
-  DEFAULT_MAX_BYTES
+  DEFAULT_MAX_BYTES,
+  DOCUMENT_MAX_BYTES
 };

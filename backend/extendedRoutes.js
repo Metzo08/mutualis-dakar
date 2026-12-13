@@ -1045,6 +1045,12 @@ router.get('/documents/:folder/:msd/:file', authenticateToken, (req, res) => {
   if (!fullPath.startsWith(UPLOADS_ROOT + path.sep) || !fs.existsSync(fullPath)) {
     return res.status(404).json({ error: 'Document introuvable.' });
   }
+  const { detectDocumentFromMagicBytes, applySafeMediaHeaders } = require('./uploadSecurity');
+  const headBuf = Buffer.alloc(16);
+  const fd = fs.openSync(fullPath, 'r');
+  try { fs.readSync(fd, headBuf, 0, 16, 0); } finally { fs.closeSync(fd); }
+  const detected = detectDocumentFromMagicBytes(headBuf);
+  applySafeMediaHeaders(res, detected ? detected.mime : 'application/octet-stream');
   res.setHeader('Cache-Control', 'private, no-store');
   return res.sendFile(fullPath);
 });

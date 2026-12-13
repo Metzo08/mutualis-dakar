@@ -310,7 +310,11 @@ router.post('/api/gallery', authenticateToken, requireRole('admin', 'agent'), as
       return res.status(400).json({ error: 'Le titre et la description sont obligatoires.' });
     }
 
-    const safeImage = String(image || '/csu_hero_bg_real.png').trim();
+    const { validateUploadedImage } = require('./uploadSecurity');
+    const rawImg = String(image || '/csu_hero_bg_real.png').trim();
+    const imgCheck = validateUploadedImage(rawImg);
+    if (!imgCheck.ok) return res.status(400).json({ error: imgCheck.error });
+    const safeImage = imgCheck.normalizedUrl;
     if (safeImage.length > 250) {
       await query('ALTER TABLE gallery_items ALTER COLUMN image TYPE TEXT').catch(() => {});
     }
@@ -378,7 +382,11 @@ router.put('/api/gallery/:id', authenticateToken, requireRole('admin', 'agent'),
       return res.status(400).json({ error: 'Le titre et la description sont obligatoires.' });
     }
 
-    const safeImage = String(image || '/csu_hero_bg_real.png').trim();
+    const { validateUploadedImage } = require('./uploadSecurity');
+    const rawImg = String(image || '/csu_hero_bg_real.png').trim();
+    const imgCheck = validateUploadedImage(rawImg);
+    if (!imgCheck.ok) return res.status(400).json({ error: imgCheck.error });
+    const safeImage = imgCheck.normalizedUrl;
     if (safeImage.length > 250) {
       await query('ALTER TABLE gallery_items ALTER COLUMN image TYPE TEXT').catch(() => {});
     }

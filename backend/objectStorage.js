@@ -23,6 +23,7 @@
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
+const { validateUploadedDocument, generateSafeFilename } = require('./uploadSecurity');
 
 let sharp = null;
 try {
@@ -175,43 +176,37 @@ async function storeDocumentImage({
     };
   }
 
-  // Extraction du payload Base64
-  const match = trimmed.match(/^data:([a-zA-Z0-9/+.-]+);base64,(.+)$/);
-  const base64Payload = match ? match[2] : trimmed;
-  let rawBuffer;
-  try {
-    rawBuffer = Buffer.from(base64Payload, 'base64');
-  } catch {
-    return null;
+  // Protection stricte (magic bytes + limite 5 Mo + anti-polyglot) avant tout stockage
+  const docInput = trimmed.startsWith('data:') ? trimmed : `data:application/octet-stream;base64,${trimmed}`;
+  const check = validateUploadedDocument(docInput);
+  if (!check.ok || !check.buffer) {
+    throw new Error(check.error || 'Document ou image refusé par la sécurité des téléversements.');
   }
 
-  if (!rawBuffer || rawBuffer.length < 32) {
-    return null;
-  }
-
-  // Compression WebP haute lisibilité via Sharp (idéal pour ordonnances, devis & photos CSU)
+  const rawBuffer = check.buffer;
   let finalBuffer = rawBuffer;
-  let contentType = match ? match[1] : 'image/jpeg';
-  let ext = contentType.includes('png') ? 'png' : 'jpg';
+  let contentType = check.mime;
+  let ext = check.ext;
 
-  if (sharp) {
+  // Re-encodage WebP via Sharp pour les images (supprime métadonnées EXIF et neutralise tout polyglot)
+  if (sharp && ext !== 'pdf') {
     try {
       finalBuffer = await sharp(rawBuffer)
-        .rotate() // Respecte l'orientation EXIF des smartphones
+        .rotate()
         .resize({ width: 1400, height: 1400, fit: 'inside', withoutEnlargement: true })
         .webp({ quality: 82 })
         .toBuffer();
       contentType = 'image/webp';
       ext = 'webp';
     } catch {
-      // Si le buffer n'est pas une image standard (ex: PDF ou mock de test), on conserve le buffer brut
+      throw new Error('Image corrompue ou non décodable refusée par sécurité.');
     }
   }
 
   const safeMsd = String(msdCode || 'DKR').replace(/[^a-zA-Z0-9_-]/g, '').toUpperCase() || 'DKR';
   const safeFolder = String(folder || 'documents').replace(/[^a-zA-Z0-9_-]/g, '').toLowerCase();
-  const uniqueId = `${Date.now()}-${crypto.randomBytes(4).toString('hex')}`;
-  const objectKey = `${safeFolder}/${safeMsd}/${prefix}-${uniqueId}.${ext}`;
+  const filenameUuid = generateSafeFilename(ext);
+  const objectKey = `${safeFolder}/${safeMsd}/${filenameUuid}`;
 
   // 1. Tentative d'envoi vers S3 / MinIO si configuré
   if (isS3Configured()) {
@@ -229,7 +224,7 @@ async function storeDocumentImage({
   // 2. Stockage disque local structuré par MSD (`backend/uploads/<folder>/<MSD>/...`)
   const targetDir = path.join(UPLOADS_ROOT, safeFolder, safeMsd);
   fs.mkdirSync(targetDir, { recursive: true });
-  const filename = `${prefix}-${uniqueId}.${ext}`;
+  const filename = filenameUuid;
   const fullPath = path.join(targetDir, filename);
   fs.writeFileSync(fullPath, finalBuffer);
 
