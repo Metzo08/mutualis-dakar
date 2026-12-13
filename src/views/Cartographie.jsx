@@ -1,9 +1,22 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import ProIcon from '../components/ProIcon';
+import {
+  MSD_DAKAR_CATEGORIES,
+  DAKAR_FALLBACK_ZONES,
+  getMsdDakarFacilities,
+  isMsdDakarMember,
+  isMsdDakarFacility,
+  sortFacilitiesByDistance,
+  prioritizeLocationsForMsdDakar,
+} from '../utils/msdDakarFacilities';
 
-export default function Cartographie({ lang }) {
-  const [filter, setFilter] = useState(null);
+export default function Cartographie({ lang, citizenUser = null }) {
+  const isDakarCitizen = isMsdDakarMember(citizenUser);
+  const showMsdDakarPriority = isDakarCitizen || !citizenUser;
+  const [filter, setFilter] = useState(showMsdDakarPriority ? 'msd_dakar' : null);
+  const [msdCategory, setMsdCategory] = useState('all');
+  const [selectedZoneId, setSelectedZoneId] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedItem, setSelectedItem] = useState(null);
   const [routeInfo, setRouteInfo] = useState(null);
@@ -13,6 +26,8 @@ export default function Cartographie({ lang }) {
   const [activeTab, setActiveTab] = useState('category');
   const [activeSpecialty, setActiveSpecialty] = useState(null);
   const [mobileView, setMobileView] = useState('list');
+  const [insuredPosition, setInsuredPosition] = useState(null);
+  const [locationStatus, setLocationStatus] = useState('idle');
   const mapRef = useRef(null);
   const markersGroupRef = useRef(null);
 
@@ -33,7 +48,24 @@ export default function Cartographie({ lang }) {
       routeBtn: 'Calculer itinéraire',
       routingText: 'Itinéraire simulé : emprunter l\'Avenue Bourguiba puis la voie rapide locale.',
       toggleImmersive: 'Mode immersif',
-      toggleNormal: 'Vue normale'
+      toggleNormal: 'Vue normale',
+      msdFacilitiesTitle: 'Structures conventionnées MSD de Dakar (Accès prioritaire)',
+      msdFacilitiesIntro: 'En tant qu’assuré de la MSD de Dakar, vos structures conventionnées (poste de santé, centres de santé et hôpitaux) s’affichent en priorité. Activez la géolocalisation ou choisissez votre quartier pour trouver la plus proche.',
+      msdLocate: 'Me géolocaliser',
+      msdLocateAgain: 'Actualiser ma position',
+      msdLocateLoading: 'Recherche de votre position…',
+      msdLocationReady: 'Classement actif du plus proche au plus éloigné selon votre position (non enregistrée).',
+      msdLocationZoneReady: 'Classement actif par proximité depuis le quartier sélectionné.',
+      msdLocationFallback: 'Géolocalisation refusée ou indisponible. Sélectionnez votre quartier à Dakar ci-contre pour classer par proximité.',
+      msdLocationUnsupported: 'Ce navigateur ne prend pas en charge la géolocalisation. Sélectionnez votre quartier à Dakar ci-contre.',
+      msdFacilitiesUnavailable: 'Les coordonnées des structures ne sont pas disponibles pour le moment.',
+      msdOpenMap: 'Itinéraire Google Maps',
+      msdFocusMap: 'Voir sur la carte',
+      msdNearestBadge: 'La plus proche de vous',
+      msdZonePlaceholder: 'Ou choisir mon quartier à Dakar…',
+      msdPharmaciesSoon: 'La liste officielle des pharmacies conventionnées MSD de Dakar sera activée ici prochainement.',
+      filterMsdDakar: 'Conventionnées MSD Dakar',
+      msdDistanceUnavailable: 'Distance indisponible'
     },
     wo: {
       title: 'Kàrtu fajukaay yi ak mutuelle yi',
@@ -51,7 +83,24 @@ export default function Cartographie({ lang }) {
       routeBtn: 'Itinéraire',
       routingText: 'Yoon wi : jaar avenue bourguiba Ba yegg fa.',
       toggleImmersive: 'Wone yaatu',
-      toggleNormal: 'Dëppale'
+      toggleNormal: 'Dëppale',
+      msdFacilitiesTitle: 'Fajukaay yi conventionné ak MSD Dakar (Ñi jëkk)',
+      msdFacilitiesIntro: 'Fajukaay yi ci sa mutuelle MSD Dakar ñoo lay feeñal bu jëkk. Joxal sa ndigal walla tànn sa gox ngir gis bi la gën jege.',
+      msdLocate: 'Wone sama bérab',
+      msdLocateAgain: 'Yeesal sama bérab',
+      msdLocateLoading: 'Mi ngi seet sa bérab…',
+      msdLocationReady: 'Fajukaay yi dañu leen toftale ci bi la gën jege (sa bérab duñu ko denc).',
+      msdLocationZoneReady: 'Fajukaay yi dañu leen toftale ci gox bi nga tànn.',
+      msdLocationFallback: 'Geolocalisation bi amul walla nga bañ na ko. Tànnal sa gox ci Dakar ngir gis bi gën jege.',
+      msdLocationUnsupported: 'Navigateur bi mëneesul geolocalisation. Tànnal sa gox ci Dakar.',
+      msdFacilitiesUnavailable: 'Koordinée yi amuñu léegi.',
+      msdOpenMap: 'Yoonu Google Maps',
+      msdFocusMap: 'Xool ci kart bi',
+      msdNearestBadge: 'Bi la gën jege',
+      msdZonePlaceholder: 'Walla tànn sa gox ci Dakar…',
+      msdPharmaciesSoon: 'Listu pharmacies yi conventionné ak MSD Dakar dinañu ko yokk fi ci kanam.',
+      filterMsdDakar: 'Conventionnées MSD Dakar',
+      msdDistanceUnavailable: 'Soreway amul'
     }
   };
 
@@ -182,6 +231,84 @@ export default function Cartographie({ lang }) {
     return combined;
   }, [dbLocations, dbPharmacies]);
 
+  const allMsdDakarFacilities = useMemo(() => {
+    const list = getMsdDakarFacilities(dbLocations, { includePharmacies: true });
+    return sortFacilitiesByDistance(list, insuredPosition).map(f => ({ ...f, msdPriority: true }));
+  }, [dbLocations, insuredPosition]);
+
+  const msdDakarFacilities = useMemo(() => {
+    const filtered = msdCategory === 'all'
+      ? allMsdDakarFacilities
+      : allMsdDakarFacilities.filter((f) => f.category === msdCategory);
+    return sortFacilitiesByDistance(filtered, insuredPosition);
+  }, [allMsdDakarFacilities, msdCategory, insuredPosition]);
+
+  const nearestMsdFacility = useMemo(() => {
+    if (!insuredPosition) return null;
+    return msdDakarFacilities.find((f) => f.isNearest) || null;
+  }, [msdDakarFacilities, insuredPosition]);
+
+  const requestInsuredLocation = () => {
+    if (!navigator.geolocation) {
+      setLocationStatus('unsupported');
+      return;
+    }
+
+    setLocationStatus('loading');
+    setSelectedZoneId('');
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => {
+        setInsuredPosition({ lat: coords.latitude, lng: coords.longitude, source: 'gps' });
+        setLocationStatus('ready');
+      },
+      (error) => {
+        setInsuredPosition(null);
+        setLocationStatus(error.code === 1 ? 'denied' : 'error');
+      },
+      { enableHighAccuracy: false, timeout: 12000, maximumAge: 300000 },
+    );
+  };
+
+  const handleZoneFallbackChange = (zoneId) => {
+    setSelectedZoneId(zoneId);
+    const zone = DAKAR_FALLBACK_ZONES.find((z) => z.id === zoneId);
+    if (zone) {
+      setInsuredPosition({ lat: zone.lat, lng: zone.lng, source: 'zone', label: zone.label });
+      setLocationStatus('zone');
+    } else {
+      setInsuredPosition(null);
+      setLocationStatus('idle');
+    }
+  };
+
+  const focusMsdFacilityOnMap = (facility) => {
+    const matchingPoint = pointsOfInterest.find((p) => (
+      (facility.locationId && p.id === facility.locationId)
+      || isMsdDakarFacility(p) && p.lat === facility.lat && p.lng === facility.lng
+    )) || {
+      id: facility.locationId || facility.id,
+      name: facility.name,
+      type: facility.categoryKey === 'pharmacie' ? 'pharmacy' : 'hospital',
+      subtype: facility.categoryKey === 'hopital' ? 'hôpital' : (facility.categoryKey === 'poste_sante' ? 'poste' : 'centre'),
+      lat: facility.lat,
+      lng: facility.lng,
+      desc: facility.address,
+      commune: facility.commune,
+      hours: facility.hours,
+      coverage: facility.coverage,
+      isMsdDakar: true,
+    };
+    setActiveTab('category');
+    setFilter('msd_dakar');
+    handleItemSelect(matchingPoint);
+  };
+
+  const formatDistance = (distanceKm) => {
+    if (!Number.isFinite(distanceKm)) return t.msdDistanceUnavailable;
+    if (distanceKm < 1) return `${Math.round(distanceKm * 1000)} m`;
+    return `${distanceKm.toFixed(1)} km`;
+  };
+
   // Filter locations
   const removeAccents = (str) => {
     return str ? str.normalize("NFD").replace(/[\u0300-\u036f]/g, "") : "";
@@ -279,22 +406,28 @@ export default function Cartographie({ lang }) {
     if (activeTab === 'category' && !filter) {
       return [];
     }
-    
-    return pointsSearched.filter(loc => {
+
+    const matched = pointsSearched.filter(loc => {
       if (activeTab === 'specialty') {
         return matchesSpecialty(loc, activeSpecialty);
       }
-      
+
+      if (filter === 'msd_dakar') return isMsdDakarFacility(loc);
       if (filter === 'all') return true;
       if (filter === 'mutuelle') return loc.type === 'mutuelle' || loc.type === 'office';
       if (filter === 'hospital') return loc.type === 'hospital' && (loc.subtype === 'hôpital' || loc.subtype === 'clinique');
       if (filter === 'prox') return loc.type === 'hospital' && (loc.subtype === 'centre' || loc.subtype === 'poste');
       if (filter === 'pharmacy') return loc.type === 'pharmacy';
       if (filter === 'tradi') return loc.type === 'hospital' && loc.subtype === 'tradipraticien';
-      
+
       return false;
     });
-  }, [pointsSearched, filter, activeTab, activeSpecialty]);
+
+    if (showMsdDakarPriority) {
+      return prioritizeLocationsForMsdDakar(matched, insuredPosition);
+    }
+    return matched;
+  }, [pointsSearched, filter, activeTab, activeSpecialty, showMsdDakarPriority, insuredPosition]);
 
   // Initialize and update Leaflet Map
   const routingControlRef = useRef(null);
@@ -830,6 +963,217 @@ export default function Cartographie({ lang }) {
         </div>
       </section>
 
+      {showMsdDakarPriority && (
+        <section className="container" aria-labelledby="msd-dakar-facilities-title" style={{ marginBottom: '1.5rem' }}>
+          <div className="card" style={{ padding: '1.25rem', border: '1px solid rgba(5, 150, 105, 0.35)', borderTop: '4px solid var(--primary)' }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '1rem', marginBottom: '0.85rem' }}>
+              <div style={{ maxWidth: '680px' }}>
+                <span className="badge badge-success" style={{ marginBottom: '0.4rem', display: 'inline-block' }}>
+                  MSD mutuelle de santé départementale de Dakar
+                </span>
+                <h2 id="msd-dakar-facilities-title" style={{ margin: 0, fontSize: '1.28rem', fontWeight: 800 }}>{t.msdFacilitiesTitle}</h2>
+                <p style={{ margin: '0.35rem 0 0', color: 'var(--text-sub)', lineHeight: 1.5, fontSize: '0.92rem' }}>{t.msdFacilitiesIntro}</p>
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.6rem' }}>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={requestInsuredLocation}
+                  disabled={locationStatus === 'loading'}
+                  aria-busy={locationStatus === 'loading'}
+                  style={{ minHeight: '44px', whiteSpace: 'nowrap' }}
+                >
+                  <ProIcon name="navigation" size={16} />{' '}
+                  {locationStatus === 'loading' ? t.msdLocateLoading : (insuredPosition?.source === 'gps' ? t.msdLocateAgain : t.msdLocate)}
+                </button>
+                <select
+                  aria-label={t.msdZonePlaceholder}
+                  className="form-control"
+                  value={selectedZoneId}
+                  onChange={(e) => handleZoneFallbackChange(e.target.value)}
+                  style={{ minHeight: '44px', minWidth: '215px', width: 'auto', fontSize: '0.88rem' }}
+                >
+                  <option value="">{t.msdZonePlaceholder}</option>
+                  {DAKAR_FALLBACK_ZONES.map((zone) => (
+                    <option key={zone.id} value={zone.id}>{zone.label}</option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            {locationStatus !== 'idle' && (
+              <p role="status" aria-live="polite" style={{ margin: '0 0 0.85rem', fontSize: '0.88rem', fontWeight: 600, color: (locationStatus === 'ready' || locationStatus === 'zone') ? 'var(--success)' : 'var(--text-sub)' }}>
+                {locationStatus === 'ready' ? t.msdLocationReady
+                  : locationStatus === 'zone' ? `${t.msdLocationZoneReady} (${insuredPosition?.label || ''})`
+                    : locationStatus === 'unsupported' ? t.msdLocationUnsupported
+                      : locationStatus === 'loading' ? t.msdLocateLoading
+                        : t.msdLocationFallback}
+              </p>
+            )}
+
+            {/* Category filter pills */}
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem', marginBottom: '1rem' }} role="tablist" aria-label="Catégories de structures MSD Dakar">
+              {MSD_DAKAR_CATEGORIES.map((cat) => {
+                const count = cat.key === 'all'
+                  ? allMsdDakarFacilities.length
+                  : allMsdDakarFacilities.filter((f) => f.category === cat.key).length;
+                const isActive = msdCategory === cat.key;
+                return (
+                  <button
+                    key={cat.key}
+                    type="button"
+                    role="tab"
+                    aria-selected={isActive}
+                    onClick={() => setMsdCategory(cat.key)}
+                    style={{
+                      padding: '0.42rem 0.85rem',
+                      borderRadius: '999px',
+                      border: isActive ? '1.5px solid var(--primary)' : '1px solid var(--border-color)',
+                      backgroundColor: isActive ? 'var(--primary)' : 'var(--card-bg-subtle, var(--bg-card))',
+                      color: isActive ? '#ffffff' : 'var(--text-main)',
+                      fontSize: '0.82rem',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '0.4rem',
+                    }}
+                  >
+                    <span>{lang === 'wo' ? cat.labelWo : cat.label}</span>
+                    <span style={{
+                      fontSize: '0.72rem',
+                      padding: '1px 6px',
+                      borderRadius: '999px',
+                      backgroundColor: isActive ? 'rgba(255,255,255,0.22)' : 'rgba(5, 150, 105, 0.12)',
+                      color: isActive ? '#ffffff' : 'var(--primary)',
+                    }}>
+                      {cat.key === 'Pharmacie' && count === 0 ? 'Bientôt' : count}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Nearest facility highlight banner */}
+            {nearestMsdFacility && (
+              <div style={{
+                marginBottom: '1rem',
+                padding: '0.9rem 1rem',
+                borderRadius: '12px',
+                background: 'linear-gradient(135deg, rgba(5, 150, 105, 0.12) 0%, rgba(16, 185, 129, 0.06) 100%)',
+                border: '1.5px solid rgba(5, 150, 105, 0.45)',
+                display: 'flex',
+                flexWrap: 'wrap',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '0.75rem',
+              }}>
+                <div>
+                  <span className="badge badge-success" style={{ marginBottom: '0.3rem', display: 'inline-block' }}>
+                    {t.msdNearestBadge} • {formatDistance(nearestMsdFacility.distanceKm)}
+                  </span>
+                  <div style={{ fontWeight: 800, fontSize: '1.05rem', color: 'var(--text-main)' }}>
+                    {nearestMsdFacility.name}
+                  </div>
+                  <div style={{ fontSize: '0.84rem', color: 'var(--text-sub)' }}>
+                    {nearestMsdFacility.category} • {nearestMsdFacility.commune} • {nearestMsdFacility.hours}
+                  </div>
+                </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    onClick={() => focusMsdFacilityOnMap(nearestMsdFacility)}
+                  >
+                    <ProIcon name="eye" size={14} /> {t.msdFocusMap}
+                  </button>
+                  {Number.isFinite(nearestMsdFacility.lat) && Number.isFinite(nearestMsdFacility.lng) && (
+                    <a
+                      href={`https://www.google.com/maps/dir/?api=1&destination=${nearestMsdFacility.lat},${nearestMsdFacility.lng}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="btn btn-outline btn-sm"
+                      style={{ textDecoration: 'none' }}
+                    >
+                      <ProIcon name="navigation" size={14} /> {t.msdOpenMap}
+                    </a>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {msdCategory === 'Pharmacie' && msdDakarFacilities.length === 0 ? (
+              <div style={{ padding: '1rem', borderRadius: '10px', background: 'var(--card-bg-subtle, var(--bg-card))', border: '1px dashed var(--border-color)', color: 'var(--text-sub)', fontSize: '0.9rem' }}>
+                {t.msdPharmaciesSoon}
+              </div>
+            ) : (
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 255px), 1fr))', gap: '0.75rem' }}>
+                {msdDakarFacilities.map((facility) => (
+                  <article
+                    key={facility.id}
+                    className="map-result-card"
+                    style={{
+                      padding: '0.95rem',
+                      borderRadius: '12px',
+                      background: facility.isNearest ? 'rgba(5, 150, 105, 0.06)' : 'var(--card-bg-subtle, var(--card-bg))',
+                      border: facility.isNearest ? '2px solid var(--primary)' : '1px solid var(--border-color)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      justifyContent: 'space-between',
+                      gap: '0.55rem',
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '0.5rem' }}>
+                      <div>
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem', marginBottom: '0.4rem' }}>
+                          <span className="badge badge-success">{facility.category}</span>
+                          {facility.isNearest && (
+                            <span style={{ fontSize: '0.7rem', fontWeight: 800, padding: '2px 7px', borderRadius: '999px', backgroundColor: '#059669', color: '#fff' }}>
+                              {t.msdNearestBadge}
+                            </span>
+                          )}
+                        </div>
+                        <h3 style={{ margin: 0, fontSize: '0.98rem', fontWeight: 800, lineHeight: 1.35 }}>{facility.name}</h3>
+                        {facility.commune && (
+                          <p style={{ margin: '0.3rem 0 0', color: 'var(--text-sub)', fontSize: '0.84rem' }}>
+                            <ProIcon name="map-pin" size={13} /> {facility.commune} • {facility.hours}
+                          </p>
+                        )}
+                      </div>
+                      {insuredPosition && (
+                        <strong style={{ color: 'var(--primary)', fontSize: '0.86rem', textAlign: 'right', flexShrink: 0 }}>
+                          {formatDistance(facility.distanceKm)}
+                        </strong>
+                      )}
+                    </div>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', alignItems: 'center', marginTop: '0.2rem' }}>
+                      <button
+                        type="button"
+                        className="btn btn-primary btn-xs"
+                        style={{ padding: '4px 10px', fontSize: '0.76rem', minHeight: '32px' }}
+                        onClick={() => focusMsdFacilityOnMap(facility)}
+                      >
+                        <ProIcon name="eye" size={13} /> {t.msdFocusMap}
+                      </button>
+                      {Number.isFinite(facility.lat) && Number.isFinite(facility.lng) && (
+                        <a
+                          href={`https://www.google.com/maps/dir/?api=1&destination=${facility.lat},${facility.lng}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', minHeight: '32px', color: 'var(--primary)', fontWeight: 700, fontSize: '0.78rem', textDecoration: 'none' }}
+                        >
+                          <ProIcon name="navigation" size={13} /> {t.msdOpenMap}
+                        </a>
+                      )}
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
+          </div>
+        </section>
+      )}
+
       {/* Main Interactive Grid */}
       <section className="container section-padding" style={{ paddingTop: '1rem' }}>
         <div className={`map-view-layout ${isImmersive ? 'immersive' : ''}`}>
@@ -897,6 +1241,12 @@ export default function Cartographie({ lang }) {
                 {/* TAB 1: Category filter buttons */}
                 {activeTab === 'category' && (
                   <div className="map-filter-options">
+                    {showMsdDakarPriority && (
+                      <button className={`map-filter-btn ${filter === 'msd_dakar' ? 'active' : ''}`} onClick={() => setFilter('msd_dakar')}>
+                        <span>{t.filterMsdDakar}</span>
+                        <span className="badge badge-success">{pointsSearched.filter(l => isMsdDakarFacility(l)).length || allMsdDakarFacilities.length}</span>
+                      </button>
+                    )}
                     <button className={`map-filter-btn ${filter === 'all' ? 'active' : ''}`} onClick={() => setFilter('all')}>
                       <span>{t.filterAll}</span>
                       <span className="badge badge-info">{pointsSearched.length + 2000}</span>
@@ -999,7 +1349,8 @@ export default function Cartographie({ lang }) {
                   ) : (
                     filteredLocations.map(loc => {
                       const isSelected = selectedItem && selectedItem.id === loc.id;
-                      
+                      const isMsdFacility = Boolean(loc.isMsdDakar || isMsdDakarFacility(loc));
+
                       // Type color mapping
                       let typeLabel = loc.subtype || loc.type;
                       let badgeBg = 'rgba(107, 114, 128, 0.1)';
@@ -1073,6 +1424,20 @@ export default function Cartographie({ lang }) {
                               {typeLabel}
                             </span>
                           </div>
+                          {(isMsdFacility || Number.isFinite(loc.distanceKm)) && (
+                            <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', alignItems: 'center' }}>
+                              {isMsdFacility && (
+                                <span style={{ fontSize: '0.66rem', fontWeight: 700, padding: '1px 6px', borderRadius: '999px', backgroundColor: 'rgba(5, 150, 105, 0.14)', color: '#059669' }}>
+                                  Conventionné MSD Dakar
+                                </span>
+                              )}
+                              {Number.isFinite(loc.distanceKm) && (
+                                <span style={{ fontSize: '0.68rem', fontWeight: 700, color: 'var(--primary)' }}>
+                                  {formatDistance(loc.distanceKm)}
+                                </span>
+                              )}
+                            </div>
+                          )}
                           
                           <div style={{ fontSize: '0.75rem', color: 'var(--text-sub)', display: 'flex', alignItems: 'center', gap: '4px' }}>
                             <span><ProIcon name="map-pin" /></span>
@@ -1215,6 +1580,12 @@ export default function Cartographie({ lang }) {
                   {/* Floating TAB 1: Category filter buttons */}
                   {activeTab === 'category' && (
                     <div className="map-filter-options">
+                      {showMsdDakarPriority && (
+                        <button className={`map-filter-btn ${filter === 'msd_dakar' ? 'active' : ''}`} onClick={() => setFilter('msd_dakar')}>
+                          <span>{t.filterMsdDakar}</span>
+                          <span className="badge badge-success">{pointsSearched.filter(l => isMsdDakarFacility(l)).length || allMsdDakarFacilities.length}</span>
+                        </button>
+                      )}
                       <button className={`map-filter-btn ${filter === 'all' ? 'active' : ''}`} onClick={() => setFilter('all')}>
                         <span>{t.filterAll}</span>
                         <span className="badge badge-info">{pointsSearched.length + 2000}</span>
@@ -1291,20 +1662,32 @@ export default function Cartographie({ lang }) {
                       ) : (
                         filteredLocations.map(loc => {
                           const isSelected = selectedItem && selectedItem.id === loc.id;
+                          const isMsdFacility = Boolean(loc.isMsdDakar || isMsdDakarFacility(loc));
+
                           return (
-                            <div 
-                              key={loc.id} 
-                              className="map-result-item" 
-                              onClick={() => handleItemSelect(loc)} 
-                              style={{ 
+                            <div
+                              key={loc.id}
+                              className="map-result-item"
+                              onClick={() => handleItemSelect(loc)}
+                              style={{
                                 padding: '0.5rem 0.65rem',
                                 borderRadius: '6px',
                                 border: isSelected ? '1.5px solid var(--primary)' : '1px solid var(--border-color)',
                                 backgroundColor: isSelected ? 'rgba(5, 150, 105, 0.05)' : 'var(--bg-card)'
                               }}
                             >
-                              <div style={{ fontWeight: '800', fontSize: '0.78rem', color: 'var(--text-main)' }}>{loc.name}</div>
-                              <div style={{ fontSize: '0.68rem', color: 'var(--text-sub)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}><ProIcon name="map-pin" /> {loc.commune || 'Dakar'} - {loc.desc}</div>
+                              <div style={{ fontWeight: '800', fontSize: '0.78rem', color: 'var(--text-main)' }}>
+                                {loc.name}
+                                {isMsdFacility && (
+                                  <span style={{ marginLeft: '6px', fontSize: '0.64rem', fontWeight: 700, padding: '1px 5px', borderRadius: '999px', backgroundColor: 'rgba(5, 150, 105, 0.14)', color: '#059669' }}>
+                                    MSD Dakar
+                                  </span>
+                                )}
+                              </div>
+                              <div style={{ fontSize: '0.68rem', color: 'var(--text-sub)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                <ProIcon name="map-pin" /> {loc.commune || 'Dakar'} - {loc.desc}
+                                {Number.isFinite(loc.distanceKm) ? ` (${formatDistance(loc.distanceKm)})` : ''}
+                              </div>
                             </div>
                           );
                         })

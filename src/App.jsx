@@ -984,7 +984,7 @@ export default function App() {
             />
           );
         case 'map':
-          return <Cartographie lang={lang} />;
+          return <Cartographie lang={lang} citizenUser={citizenUser} />;
         case 'directory':
           return <BaseNationale lang={lang} setView={setView} setViewTab={handleSetViewTab} />;
         case 'depts':

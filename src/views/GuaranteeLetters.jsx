@@ -4,6 +4,7 @@ import { generateOfficialPdf } from '../utils/pdfGenerator';
 import { getBeneficiaryInfo } from '../utils/csuFormatter';
 import { detectMsdCode, getMsdWhatsappInfo, refreshMsdWhatsappDirectory, compressImageFile, getMsdWhatsappDirectory } from '../utils/msdWhatsappConfig';
 import { formatTitleCase, formatSentenceCase } from '../utils/formatters';
+import { MSD_DAKAR_FACILITIES_CATALOG } from '../utils/msdDakarFacilities';
 import ProIcon from '../components/ProIcon';
 
 /**
@@ -264,7 +265,7 @@ export default function GuaranteeLetters({ lang = 'fr', userRole = 'citizen', ci
   const [applicantCmu, setApplicantCmu] = useState(activeCmuNumber);
   const [medicalAct, setMedicalAct] = useState('');
   const [estimatedAmount, setEstimatedAmount] = useState('');
-  const [structureName, setStructureName] = useState('Hôpital Universitaire de Fann (Dakar)');
+  const [structureName, setStructureName] = useState('Hôpital de Fann');
   const [isSeniorSesame, setIsSeniorSesame] = useState(false); // Plan SESAME 60 ans et plus
   const [emergencyTimeInfo, setEmergencyTimeInfo] = useState(getEmergencyIssuanceStatus());
   const [submitting, setSubmitting] = useState(false);
@@ -2504,13 +2505,28 @@ export default function GuaranteeLetters({ lang = 'fr', userRole = 'citizen', ci
                   >
                     {requestCategory === 'hospital' ? (
                       <>
-                        <option value="Hôpital Universitaire de Fann (Dakar)">Hôpital universitaire de Fann (Dakar)</option>
-                        <option value="Hôpital Aristide Le Dantec">Hôpital Aristide Le Dantec</option>
-                        <option value="Hôpital Général Idrissa Pouye (Grand Yoff / Pikine)">Hôpital général Idrissa Pouye (Grand Yoff / Pikine)</option>
-                        <option value="Centre Hospitalier Abass Ndao">Centre hospitalier abass ndao</option>
-                        <option value="Hôpital d'Enfants Albert Royer">Hôpital d'enfants albert royer</option>
-                        <option value="Hôpital Roi Baudouin de Guédiawaye">Hôpital roi baudouin de Guédiawaye</option>
-                        <option value="Centre Hospitalier de Rufisque">Centre hospitalier de Rufisque</option>
+                        <optgroup label="Poste de santé conventionné MSD de Dakar (Prioritaire)">
+                          {MSD_DAKAR_FACILITIES_CATALOG.filter((f) => f.category === 'Poste de santé').map((f) => (
+                            <option key={f.id} value={f.name}>{f.name} ({f.commune})</option>
+                          ))}
+                        </optgroup>
+                        <optgroup label="Centres de santé conventionnés MSD de Dakar (Prioritaires)">
+                          {MSD_DAKAR_FACILITIES_CATALOG.filter((f) => f.category === 'Centre de santé').map((f) => (
+                            <option key={f.id} value={f.name}>{f.name} ({f.commune})</option>
+                          ))}
+                        </optgroup>
+                        <optgroup label="Hôpitaux conventionnés MSD de Dakar (Prioritaires)">
+                          {MSD_DAKAR_FACILITIES_CATALOG.filter((f) => f.category === 'Hôpital').map((f) => (
+                            <option key={f.id} value={f.name}>{f.name} ({f.commune})</option>
+                          ))}
+                        </optgroup>
+                        <optgroup label="Autres établissements hospitaliers">
+                          <option value="Hôpital Aristide Le Dantec">Hôpital Aristide Le Dantec</option>
+                          <option value="Hôpital Général Idrissa Pouye (Grand Yoff / Pikine)">Hôpital général Idrissa Pouye (Grand Yoff / Pikine)</option>
+                          <option value="Hôpital d'Enfants Albert Royer">Hôpital d'enfants Albert Royer</option>
+                          <option value="Hôpital Roi Baudouin de Guédiawaye">Hôpital Roi Baudouin de Guédiawaye</option>
+                          <option value="Centre Hospitalier de Rufisque">Centre hospitalier de Rufisque</option>
+                        </optgroup>
                       </>
                     ) : (
                       <>

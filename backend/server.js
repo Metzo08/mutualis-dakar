@@ -806,12 +806,52 @@ app.get('/api/server-ip', (req, res) => {
   res.json({ ip: detectLanIp() });
 });
 
+const {
+  MSD_DAKAR_MUTUELLE_NAME,
+  parseCoordinatePair,
+  getMsdDakarFacilities,
+  prioritizeLocationsForMsdDakar,
+} = require('./msdDakarFacilities');
+
 app.get('/api/locations', async (req, res) => {
   try {
     const result = await query('SELECT * FROM locations ORDER BY id ASC');
+    const prioritizeMsd = String(req.query.prioritizeMsdDakar || '').toLowerCase() === 'true';
+    const userPos = parseCoordinatePair(req.query.lat, req.query.lng);
+    if (prioritizeMsd || userPos) {
+      return res.json(prioritizeLocationsForMsdDakar(result.rows, userPos));
+    }
     res.json(result.rows);
   } catch (err) {
     console.error('Erreur lors de la récupération des localisations :', err);
+    res.status(500).json({ error: 'Erreur interne du serveur' });
+  }
+});
+
+app.get('/api/msd-dakar/facilities', async (req, res) => {
+  try {
+    let dbRows = [];
+    try {
+      const result = await query('SELECT * FROM locations ORDER BY id ASC');
+      dbRows = result.rows || [];
+    } catch {
+      dbRows = [];
+    }
+    const position = parseCoordinatePair(req.query.lat, req.query.lng);
+    const includePharmacies = String(req.query.includePharmacies || '').toLowerCase() === 'true';
+    const category = req.query.category ? String(req.query.category) : null;
+    const facilities = getMsdDakarFacilities(dbRows, { includePharmacies, category, position });
+    const nearest = facilities.find((f) => f.isNearest) || null;
+    res.json({
+      mutuelle: MSD_DAKAR_MUTUELLE_NAME,
+      total: facilities.length,
+      geolocated: Boolean(position),
+      nearest,
+      pharmaciesCount: facilities.filter((f) => f.categoryKey === 'pharmacie').length,
+      facilities,
+    });
+  } catch (err) {
+    console.error('Erreur lors de la récupération des structures MSD Dakar :', err);
     res.status(500).json({ error: 'Erreur interne du serveur' });
   }
 });
