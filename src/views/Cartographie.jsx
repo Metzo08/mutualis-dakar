@@ -5,6 +5,7 @@ import {
   MSD_DAKAR_CATEGORIES,
   DAKAR_FALLBACK_ZONES,
   getMsdDakarFacilities,
+  getFacilityImage,
   isMsdDakarMember,
   isMsdDakarFacility,
   sortFacilitiesByDistance,
@@ -13,7 +14,7 @@ import {
 
 export default function Cartographie({ lang, citizenUser = null }) {
   const isDakarCitizen = isMsdDakarMember(citizenUser);
-  const showMsdDakarPriority = isDakarCitizen || !citizenUser;
+  const showMsdDakarPriority = isDakarCitizen;
   const [filter, setFilter] = useState(showMsdDakarPriority ? 'msd_dakar' : null);
   const [msdCategory, setMsdCategory] = useState('all');
   const [selectedZoneId, setSelectedZoneId] = useState('');
@@ -1123,7 +1124,19 @@ export default function Cartographie({ lang, citizenUser = null }) {
                       gap: '0.55rem',
                     }}
                   >
-                    <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '0.5rem' }}>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
+                      {facility.image && (
+                        <div style={{ width: '100%', height: '118px', borderRadius: '8px', overflow: 'hidden', background: 'rgba(15, 23, 42, 0.06)' }}>
+                          <img
+                            src={facility.image}
+                            alt={facility.name}
+                            loading="lazy"
+                            onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = '/dakar_clinic.png'; }}
+                            style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                          />
+                        </div>
+                      )}
+                      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '0.5rem' }}>
                       <div>
                         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem', marginBottom: '0.4rem' }}>
                           <span className="badge badge-success">{facility.category}</span>
@@ -1145,6 +1158,7 @@ export default function Cartographie({ lang, citizenUser = null }) {
                           {formatDistance(facility.distanceKm)}
                         </strong>
                       )}
+                    </div>
                     </div>
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', alignItems: 'center', marginTop: '0.2rem' }}>
                       <button
@@ -1889,18 +1903,16 @@ export default function Cartographie({ lang, citizenUser = null }) {
                 </div>
 
                 {/* Right side clinic image */}
-                <div style={{ flex: '1', minWidth: '220px', minHeight: '180px', borderRadius: '16px', overflow: 'hidden', border: '3px solid rgba(5, 150, 105, 0.2)', boxShadow: 'var(--shadow-sm)' }}>
-                  <img src={
-                    selectedItem.type === 'office' || selectedItem.type === 'mutuelle'
-                      ? 'https://images.unsplash.com/photo-1497366216548-37526070297c?auto=format&fit=crop&w=400&q=80'
-                      : selectedItem.type === 'pharmacy'
-                      ? 'https://images.unsplash.com/photo-1586015555751-63bb77f4322a?auto=format&fit=crop&w=400&q=80'
-                      : selectedItem.subtype === 'tradipraticien'
-                      ? 'https://images.unsplash.com/photo-1512290923902-8a9f81dc236c?auto=format&fit=crop&w=400&q=80'
-                      : selectedItem.subtype === 'clinique'
-                      ? 'https://images.unsplash.com/photo-1519494026892-80bbd2d6fd0d?auto=format&fit=crop&w=400&q=80'
-                      : 'https://images.unsplash.com/photo-1586773860418-d3b3de97e663?auto=format&fit=crop&w=400&q=80'
-                  } alt={selectedItem.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                <div style={{ flex: '1', minWidth: '220px', minHeight: '190px', maxHeight: '280px', borderRadius: '16px', overflow: 'hidden', border: '3px solid rgba(5, 150, 105, 0.2)', boxShadow: 'var(--shadow-sm)', background: 'rgba(15, 23, 42, 0.05)' }}>
+                  <img
+                    src={getFacilityImage(selectedItem)}
+                    alt={selectedItem.name}
+                    onError={(e) => {
+                      e.currentTarget.onerror = null;
+                      e.currentTarget.src = '/dakar_clinic.png';
+                    }}
+                    style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                  />
                 </div>
               </div>
             )}

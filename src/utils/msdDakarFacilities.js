@@ -40,6 +40,7 @@ export const MSD_DAKAR_FACILITIES_CATALOG = [
     coverage: 'Tiers-payant MSD Dakar : 80%',
     lat: 14.736345,
     lng: -17.451107,
+    image: '/structures-msd/grand-yoff-2.jpg',
     aliases: ['PS Grand Yoff 2', 'Poste de santé Grand Yoff 2', 'Poste de sante Grand Yoff 2'],
   },
   {
@@ -54,6 +55,7 @@ export const MSD_DAKAR_FACILITIES_CATALOG = [
     coverage: 'Tiers-payant MSD Dakar : 80%',
     lat: 14.743997,
     lng: -17.444059,
+    image: '/structures-msd/nabil-choucair.jpg',
     aliases: ['CS Nabil Choucair', 'Centre de santé Nabil Choucair', 'Centre de santé de Nabil Choucair', 'Nabil Choucair'],
   },
   {
@@ -68,6 +70,7 @@ export const MSD_DAKAR_FACILITIES_CATALOG = [
     coverage: 'Tiers-payant MSD Dakar : 80%',
     lat: 14.756175,
     lng: -17.474136,
+    image: '/structures-msd/philippe-senghor.jpg',
     aliases: [
       'CS Philippe Magueline Senghor',
       'Centre de santé Philippe Maguilen Senghor',
@@ -89,6 +92,7 @@ export const MSD_DAKAR_FACILITIES_CATALOG = [
     coverage: 'Tiers-payant MSD Dakar : 80%',
     lat: 14.757437,
     lng: -17.438517,
+    image: '/structures-msd/mame-abdou-aziz-dabakh.jpg',
     aliases: [
       'CS Abdou Aziz SY Dabakh',
       'Centre de santé Abdou Aziz Sy Dabakh',
@@ -108,6 +112,7 @@ export const MSD_DAKAR_FACILITIES_CATALOG = [
     coverage: 'Tiers-payant MSD Dakar : 80%',
     lat: 14.678104,
     lng: -17.445689,
+    image: '/structures-msd/ihs-polyclinique.jpg',
     aliases: [
       "Institut D'hygiene Social Polyclinique",
       'Institut d’Hygiène Sociale Polyclinique',
@@ -128,6 +133,7 @@ export const MSD_DAKAR_FACILITIES_CATALOG = [
     coverage: 'Tiers-payant MSD Dakar : 80%',
     lat: 14.69423,
     lng: -17.464995,
+    image: '/structures-msd/fann.jpg',
     aliases: [
       'Centre Hospitalier Universitaire DE Fann',
       'Hôpital Universitaire de Fann (Dakar)',
@@ -148,6 +154,7 @@ export const MSD_DAKAR_FACILITIES_CATALOG = [
     coverage: 'Tiers-payant MSD Dakar : 80%',
     lat: 14.684874,
     lng: -17.45505,
+    image: '/structures-msd/abass-ndao.jpg',
     aliases: ['Centre Hospitalier Abass Ndao', 'Hôpital Abass Ndao', 'Abass NDAO'],
   },
   {
@@ -162,6 +169,7 @@ export const MSD_DAKAR_FACILITIES_CATALOG = [
     coverage: 'Tiers-payant MSD Dakar : 80%',
     lat: 14.72094,
     lng: -17.491779,
+    image: '/structures-msd/geriatrie-ouakam.jpg',
     aliases: [
       'Centre DE Geriatrie ET DE Gerontologie',
       'Centre de Gériatrie et de Gérontologie de Ouakam',
@@ -215,6 +223,18 @@ export function isMsdDakarFacility(locationOrName) {
   return Boolean(matchMsdDakarFacility(locationOrName));
 }
 
+export function getFacilityImage(locationOrName) {
+  const matched = matchMsdDakarFacility(locationOrName);
+  if (matched?.image) return matched.image;
+  if (locationOrName && typeof locationOrName === 'object') {
+    if (locationOrName.image) return locationOrName.image;
+    if (locationOrName.type === 'office' || locationOrName.type === 'mutuelle') return '/inst_hero_real.png';
+    if (locationOrName.type === 'pharmacy') return '/meds_hero_real.png';
+    if (locationOrName.subtype === 'tradipraticien') return '/csu_info_hero_real.png';
+  }
+  return '/dakar_clinic.png';
+}
+
 /**
  * Retourne les structures conventionnées MSD de Dakar enrichies avec les données
  * issues de la base (/api/locations) et des coordonnées de secours vérifiées.
@@ -249,6 +269,7 @@ export function getMsdDakarFacilities(locations = [], options = {}) {
       address: match?.description || facility.address || '',
       hours: match?.hours || facility.hours || '24h/24',
       coverage: match?.coverage || facility.coverage || 'Tiers-payant MSD Dakar : 80%',
+      image: facility.image || '/dakar_clinic.png',
       lat: coordinates?.lat ?? null,
       lng: coordinates?.lng ?? null,
     };

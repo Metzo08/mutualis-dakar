@@ -4,7 +4,7 @@ import { generateOfficialPdf } from '../utils/pdfGenerator';
 import { getBeneficiaryInfo } from '../utils/csuFormatter';
 import { detectMsdCode, getMsdWhatsappInfo, refreshMsdWhatsappDirectory, compressImageFile, getMsdWhatsappDirectory } from '../utils/msdWhatsappConfig';
 import { formatTitleCase, formatSentenceCase } from '../utils/formatters';
-import { MSD_DAKAR_FACILITIES_CATALOG } from '../utils/msdDakarFacilities';
+import { MSD_DAKAR_FACILITIES_CATALOG, isMsdDakarMember } from '../utils/msdDakarFacilities';
 import ProIcon from '../components/ProIcon';
 
 /**
@@ -2504,30 +2504,42 @@ export default function GuaranteeLetters({ lang = 'fr', userRole = 'citizen', ci
                     style={{ borderRadius: '10px' }}
                   >
                     {requestCategory === 'hospital' ? (
-                      <>
-                        <optgroup label="Poste de santé conventionné MSD de Dakar (Prioritaire)">
-                          {MSD_DAKAR_FACILITIES_CATALOG.filter((f) => f.category === 'Poste de santé').map((f) => (
-                            <option key={f.id} value={f.name}>{f.name} ({f.commune})</option>
-                          ))}
-                        </optgroup>
-                        <optgroup label="Centres de santé conventionnés MSD de Dakar (Prioritaires)">
-                          {MSD_DAKAR_FACILITIES_CATALOG.filter((f) => f.category === 'Centre de santé').map((f) => (
-                            <option key={f.id} value={f.name}>{f.name} ({f.commune})</option>
-                          ))}
-                        </optgroup>
-                        <optgroup label="Hôpitaux conventionnés MSD de Dakar (Prioritaires)">
-                          {MSD_DAKAR_FACILITIES_CATALOG.filter((f) => f.category === 'Hôpital').map((f) => (
-                            <option key={f.id} value={f.name}>{f.name} ({f.commune})</option>
-                          ))}
-                        </optgroup>
-                        <optgroup label="Autres établissements hospitaliers">
+                      isMsdDakarMember(citizenUser) ? (
+                        <>
+                          <optgroup label="Poste de santé conventionné MSD de Dakar (Prioritaire)">
+                            {MSD_DAKAR_FACILITIES_CATALOG.filter((f) => f.category === 'Poste de santé').map((f) => (
+                              <option key={f.id} value={f.name}>{f.name} ({f.commune})</option>
+                            ))}
+                          </optgroup>
+                          <optgroup label="Centres de santé conventionnés MSD de Dakar (Prioritaires)">
+                            {MSD_DAKAR_FACILITIES_CATALOG.filter((f) => f.category === 'Centre de santé').map((f) => (
+                              <option key={f.id} value={f.name}>{f.name} ({f.commune})</option>
+                            ))}
+                          </optgroup>
+                          <optgroup label="Hôpitaux conventionnés MSD de Dakar (Prioritaires)">
+                            {MSD_DAKAR_FACILITIES_CATALOG.filter((f) => f.category === 'Hôpital').map((f) => (
+                              <option key={f.id} value={f.name}>{f.name} ({f.commune})</option>
+                            ))}
+                          </optgroup>
+                          <optgroup label="Autres établissements hospitaliers">
+                            <option value="Hôpital Aristide Le Dantec">Hôpital Aristide Le Dantec</option>
+                            <option value="Hôpital Général Idrissa Pouye (Grand Yoff / Pikine)">Hôpital général Idrissa Pouye (Grand Yoff / Pikine)</option>
+                            <option value="Hôpital d'Enfants Albert Royer">Hôpital d'enfants Albert Royer</option>
+                            <option value="Hôpital Roi Baudouin de Guédiawaye">Hôpital Roi Baudouin de Guédiawaye</option>
+                            <option value="Centre Hospitalier de Rufisque">Centre hospitalier de Rufisque</option>
+                          </optgroup>
+                        </>
+                      ) : (
+                        <>
+                          <option value="Hôpital de Fann">Hôpital de Fann (Dakar)</option>
                           <option value="Hôpital Aristide Le Dantec">Hôpital Aristide Le Dantec</option>
                           <option value="Hôpital Général Idrissa Pouye (Grand Yoff / Pikine)">Hôpital général Idrissa Pouye (Grand Yoff / Pikine)</option>
+                          <option value="Hôpital Abass Ndao">Hôpital Abass Ndao</option>
                           <option value="Hôpital d'Enfants Albert Royer">Hôpital d'enfants Albert Royer</option>
                           <option value="Hôpital Roi Baudouin de Guédiawaye">Hôpital Roi Baudouin de Guédiawaye</option>
                           <option value="Centre Hospitalier de Rufisque">Centre hospitalier de Rufisque</option>
-                        </optgroup>
-                      </>
+                        </>
+                      )
                     ) : (
                       <>
                         <option value="Pharmacie de la Nation (Dakar)">Pharmacie de la nation (Dakar)</option>

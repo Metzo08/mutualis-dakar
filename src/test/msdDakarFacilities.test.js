@@ -3,6 +3,7 @@ import {
   DAKAR_FALLBACK_ZONES,
   MSD_DAKAR_CATEGORIES,
   getMsdDakarFacilities,
+  getFacilityImage,
   haversineDistanceKm,
   isMsdDakarFacility,
   isMsdDakarMember,
@@ -126,5 +127,17 @@ describe('réseau de structures MSD Dakar', () => {
     expect(isMsdDakarMember({ mutuelleName: 'MSD mutuelle de santé départementale de Dakar' })).toBe(true);
     expect(isMsdDakarMember({ msdCode: 'PKN', cmuNumber: 'DKR-DKR-2026-0001' })).toBe(false);
     expect(isMsdDakarMember(null)).toBe(false);
+  });
+
+  it('associe une image locale dédiée à chacune des 8 structures MSD Dakar sans lien externe cassé', () => {
+    expect(getFacilityImage('CS Nabil Choucair')).toBe('/structures-msd/nabil-choucair.jpg');
+    expect(getFacilityImage('PS Grand Yoff 2')).toBe('/structures-msd/grand-yoff-2.jpg');
+    expect(getFacilityImage('Centre Hospitalier Universitaire DE Fann')).toBe('/structures-msd/fann.jpg');
+    expect(getFacilityImage('Centre Hospitalier Abass Ndao')).toBe('/structures-msd/abass-ndao.jpg');
+    expect(getFacilityImage("Institut D'hygiene Social Polyclinique")).toBe('/structures-msd/ihs-polyclinique.jpg');
+    expect(getFacilityImage('CS Philippe Magueline Senghor')).toBe('/structures-msd/philippe-senghor.jpg');
+    expect(getFacilityImage('CS Abdou Aziz SY Dabakh')).toBe('/structures-msd/mame-abdou-aziz-dabakh.jpg');
+    expect(getFacilityImage('Centre DE Geriatrie ET DE Gerontologie')).toBe('/structures-msd/geriatrie-ouakam.jpg');
+    expect(getFacilityImage({ name: 'Autre clinique', type: 'hospital' })).toBe('/dakar_clinic.png');
   });
 });

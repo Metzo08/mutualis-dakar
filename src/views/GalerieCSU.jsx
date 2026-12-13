@@ -57,6 +57,179 @@ export default function GalerieCSU({ lang, portalMode, agentUser }) {
 
   const t = dict[lang] || dict.fr;
 
+  const diopSocialCeremonyItems = [
+    {
+      id: 'diop-social-01',
+      isFeaturedEvent: true,
+      image: '/galerie-diop-social/ceremonie-diop-social-01.jpg',
+      category: 'programmes',
+      title_fr: 'Remise des 200 cartes CSU parrainées par Diop Social : Moustapha Mbengue en action',
+      title_wo: 'Joxé 200 kàrt CSU yi Diop Social parrainé : Moustapha Mbengue',
+      description_fr: 'Moustapha Mbengue, Président de la MSD de Dakar, remet officiellement une carte CSU biométrique lors de la cérémonie de parrainage de 200 cartes organisée par Diop Social à Grand Yoff en présence d’invités américains.',
+      description_wo: 'Moustapha Mbengue, Njiitu MSD bu Dakar, di joxé kàrt CSU ci ndaje 200 kàrt yi Diop Social parrainé ci Grand Yoff.',
+      location_fr: 'Grand Yoff, Dakar',
+      location_wo: 'Grand Yoff, Dakar',
+      date_fr: 'Décembre 2026',
+      date_wo: 'Desàmbar 2026',
+      impact_fr: '200 bénéficiaires couverts (MSD de Dakar)',
+      impact_wo: '200 nit yu jot seen kàrt CSU',
+      tags: ['Diop Social', 'MSD de Dakar', '200 cartes CSU', 'Grand Yoff']
+    },
+    {
+      id: 'diop-social-02',
+      isFeaturedEvent: true,
+      image: '/galerie-diop-social/ceremonie-diop-social-02.jpg',
+      category: 'programmes',
+      title_fr: 'Parrainage solidaire Diop Social : 200 cartes CSU pour Grand Yoff',
+      title_wo: 'Ndimbalu Diop Social : 200 kàrt CSU ngir Grand Yoff',
+      description_fr: 'Temps fort de la cérémonie de remise des 200 cartes CSU parrainées par Diop Social, aux côtés du Président de la MSD de Dakar Moustapha Mbengue et de la délégation américaine invitée.',
+      description_wo: 'Xew-xew bu mag ci joxé 200 kàrt CSU yi Diop Social parrainé ci Grand Yoff.',
+      location_fr: 'Grand Yoff, Dakar',
+      location_wo: 'Grand Yoff, Dakar',
+      date_fr: 'Décembre 2026',
+      date_wo: 'Desàmbar 2026',
+      impact_fr: '200 bénéficiaires couverts (MSD de Dakar)',
+      impact_wo: '200 nit yu jot seen kàrt CSU',
+      tags: ['Diop Social', 'Parrainage CSU', 'MSD de Dakar']
+    },
+    {
+      id: 'diop-social-03',
+      isFeaturedEvent: true,
+      image: '/galerie-diop-social/ceremonie-diop-social-03.jpg',
+      category: 'programmes',
+      title_fr: 'Remise officielle avec la MSD de Dakar et les invités américains',
+      title_wo: 'Joxé kàrt yi ak MSD Dakar ak gan yi joge Amérique',
+      description_fr: 'Cérémonie de remise des cartes CSU parrainées par Diop Social en présence de Moustapha Mbengue (Président de la MSD de Dakar) et de ses invités américains, dont un candidat à la présidentielle américaine.',
+      description_wo: 'Joxé kàrt CSU yi Diop Social parrainé ak Moustapha Mbengue ak gan yi joge Amérique.',
+      location_fr: 'Grand Yoff, Dakar',
+      location_wo: 'Grand Yoff, Dakar',
+      date_fr: 'Décembre 2026',
+      date_wo: 'Desàmbar 2026',
+      impact_fr: 'Solidarité internationale & santé communautaire',
+      impact_wo: 'Ndimbalu askan wi ci wér-gi-yaram',
+      tags: ['Diop Social', 'Invités américains', 'MSD de Dakar']
+    },
+    {
+      id: 'diop-social-04',
+      isFeaturedEvent: true,
+      image: '/galerie-diop-social/ceremonie-diop-social-04.jpg',
+      category: 'communautaire',
+      title_fr: 'Mobilisation communautaire à Grand Yoff autour de la CSU',
+      title_wo: 'Mbooloo mu mag ci Grand Yoff ngir CSU',
+      description_fr: 'Les habitants de Grand Yoff reçoivent leurs cartes CSU actives grâce au parrainage de Diop Social et à l’accompagnement de la MSD de Dakar présidée par Moustapha Mbengue.',
+      description_wo: 'Waa Grand Yoff di jot seen kàrt CSU ci ndimbalu Diop Social ak MSD Dakar.',
+      location_fr: 'Grand Yoff, Dakar',
+      location_wo: 'Grand Yoff, Dakar',
+      date_fr: 'Décembre 2026',
+      date_wo: 'Desàmbar 2026',
+      impact_fr: '200 cartes CSU remises en main propre',
+      impact_wo: '200 kàrt CSU yu ñu joxé',
+      tags: ['Grand Yoff', 'Diop Social', 'Enrôlement']
+    },
+    {
+      id: 'diop-social-05',
+      isFeaturedEvent: true,
+      image: '/galerie-diop-social/ceremonie-diop-social-05.jpg',
+      category: 'programmes',
+      title_fr: 'Moustapha Mbengue remet sa carte CSU à un bénéficiaire parrainé',
+      title_wo: 'Moustapha Mbengue di joxé kàrt CSU ci loxoy benn assuré',
+      description_fr: 'Le Président de la MSD de Dakar, Moustapha Mbengue, aux côtés de l’équipe Diop Social Grand Yoff (DSG), remet une carte CSU biométrique ouvrant droit au tiers-payant dans les structures conventionnées.',
+      description_wo: 'Njiitu MSD bu Dakar, Moustapha Mbengue, ak équipe Diop Social Grand Yoff di joxé kàrt CSU.',
+      location_fr: 'Grand Yoff, Dakar',
+      location_wo: 'Grand Yoff, Dakar',
+      date_fr: 'Décembre 2026',
+      date_wo: 'Desàmbar 2026',
+      impact_fr: 'Accès immédiat aux 8 structures MSD de Dakar',
+      impact_wo: 'Fajj ci 8 fajukaay yi conventionné ak MSD Dakar',
+      tags: ['Moustapha Mbengue', 'Diop Social', 'MSD de Dakar']
+    },
+    {
+      id: 'diop-social-06',
+      isFeaturedEvent: true,
+      image: '/galerie-diop-social/ceremonie-diop-social-06.jpg',
+      category: 'communautaire',
+      title_fr: 'Cérémonie de parrainage Diop Social : solidarité en action',
+      title_wo: 'Ndaje parrainage Diop Social ci Grand Yoff',
+      description_fr: 'Remise de cartes CSU parrainées par Diop Social en présence du Président de la MSD de Dakar et des invités d’honneur venus des États-Unis.',
+      description_wo: 'Joxé kàrt CSU yi Diop Social parrainé ak gan yi joge États-Unis.',
+      location_fr: 'Grand Yoff, Dakar',
+      location_wo: 'Grand Yoff, Dakar',
+      date_fr: 'Décembre 2026',
+      date_wo: 'Desàmbar 2026',
+      impact_fr: '200 familles soutenues à Dakar',
+      impact_wo: '200 nit yu ñu dimbali ci Dakar',
+      tags: ['Diop Social', 'Solidarité', 'CSU']
+    },
+    {
+      id: 'diop-social-07',
+      isFeaturedEvent: true,
+      image: '/galerie-diop-social/ceremonie-diop-social-07.jpg',
+      category: 'communautaire',
+      title_fr: 'Remise des cartes aux familles bénéficiaires de Grand Yoff',
+      title_wo: 'Joxé kàrt yi ci njaboot yi ci Grand Yoff',
+      description_fr: 'Séquence de remise officielle des cartes CSU lors de la soirée solidaire parrainée par Diop Social avec la MSD de Dakar et la délégation américaine.',
+      description_wo: 'Joxé kàrt CSU ci ngoonu ndimbal bi Diop Social def ci Grand Yoff.',
+      location_fr: 'Grand Yoff, Dakar',
+      location_wo: 'Grand Yoff, Dakar',
+      date_fr: 'Décembre 2026',
+      date_wo: 'Desàmbar 2026',
+      impact_fr: 'Couverture santé active sur 12 mois',
+      impact_wo: 'Karàngé wér-gi-yaram ci 12 weer',
+      tags: ['Grand Yoff', 'Diop Social', 'MSD de Dakar']
+    },
+    {
+      id: 'diop-social-08',
+      isFeaturedEvent: true,
+      image: '/galerie-diop-social/ceremonie-diop-social-08.jpg',
+      category: 'programmes',
+      title_fr: 'L’invité américain remet une carte CSU aux côtés de Diop Social',
+      title_wo: 'Gan bi joge Amérique di joxé kàrt CSU ci wetu Diop Social',
+      description_fr: 'Moment fort de coopération internationale : l’invité d’honneur américain (candidat à la présidentielle américaine), aux côtés de Diop Social et de la MSD de Dakar, remet une carte CSU à une bénéficiaire.',
+      description_wo: 'Gan bu màgg bi joge Amérique di joxé kàrt CSU ci wetu Diop Social ak MSD Dakar.',
+      location_fr: 'Grand Yoff, Dakar',
+      location_wo: 'Grand Yoff, Dakar',
+      date_fr: 'Décembre 2026',
+      date_wo: 'Desàmbar 2026',
+      impact_fr: 'Rayonnement international du parrainage CSU',
+      impact_wo: 'Ndimbalu àdduna ngir CSU ci Sénégal',
+      tags: ['Invités américains', 'Diop Social', '200 cartes CSU']
+    },
+    {
+      id: 'diop-social-09',
+      isFeaturedEvent: true,
+      image: '/galerie-diop-social/ceremonie-diop-social-09.jpg',
+      category: 'programmes',
+      title_fr: 'Délégation américaine, Diop Social et MSD de Dakar unis pour la santé',
+      title_wo: 'Délégation américaine, Diop Social ak MSD Dakar bokk liggéey',
+      description_fr: 'La délégation américaine invitée par Diop Social participe activement à la remise des 200 cartes CSU en partenariat avec la MSD de Dakar.',
+      description_wo: 'Gan yi joge Amérique di jàppale Diop Social ak MSD Dakar ci joxé 200 kàrt CSU.',
+      location_fr: 'Grand Yoff, Dakar',
+      location_wo: 'Grand Yoff, Dakar',
+      date_fr: 'Décembre 2026',
+      date_wo: 'Desàmbar 2026',
+      impact_fr: 'Partenariat diaspora & santé pour tous',
+      impact_wo: 'Liggéeyandoo ngir wér-gi-yaramu ñépp',
+      tags: ['Diop Social', 'Invités américains', 'MSD de Dakar']
+    },
+    {
+      id: 'diop-social-10',
+      isFeaturedEvent: true,
+      image: '/galerie-diop-social/ceremonie-diop-social-10.jpg',
+      category: 'programmes',
+      title_fr: 'Clôture de la cérémonie des 200 cartes CSU parrainées par Diop Social',
+      title_wo: 'Tëj ndaje 200 kàrt CSU yi Diop Social parrainé',
+      description_fr: 'Remise officielle devant la tribune par l’invité d’honneur américain en présence de Moustapha Mbengue (Président de la MSD de Dakar) et du parrain Diop Social.',
+      description_wo: 'Joxé kàrt CSU ci kanamu mbooloo mi ak Moustapha Mbengue, Diop Social ak gan yi joge Amérique.',
+      location_fr: 'Grand Yoff, Dakar',
+      location_wo: 'Grand Yoff, Dakar',
+      date_fr: 'Décembre 2026',
+      date_wo: 'Desàmbar 2026',
+      impact_fr: '200 cartes CSU distribuées à Grand Yoff',
+      impact_wo: '200 kàrt CSU yu ñu séddale ci Grand Yoff',
+      tags: ['Diop Social', 'Moustapha Mbengue', 'Invités américains', '200 cartes CSU']
+    }
+  ];
+
   const defaultGalleryItems = [
     {
       id: 1,
@@ -119,13 +292,15 @@ export default function GalerieCSU({ lang, portalMode, agentUser }) {
 
   // Format paginé { data, pagination } depuis la migration serveur ;
   // on tolère aussi le tableau brut historique pour compatibilité.
-  const gallerySource = isPending
+  const apiOrDefault = isPending
     ? []
     : (Array.isArray(galleryRaw)
         ? (galleryRaw.length > 0 ? galleryRaw : defaultGalleryItems)
         : (galleryRaw?.data?.length > 0 ? galleryRaw.data : defaultGalleryItems));
+  const gallerySource = isPending ? [] : [...diopSocialCeremonyItems, ...apiOrDefault];
   const galleryItems = gallerySource.map(item => ({
     id: item.id,
+    isFeaturedEvent: Boolean(item.isFeaturedEvent),
     raw: item,
     image: item.image,
     category: item.category,
@@ -365,7 +540,8 @@ export default function GalerieCSU({ lang, portalMode, agentUser }) {
                   src={item.image} 
                   alt={item.title}
                   onError={(e) => { e.target.onerror = null; e.target.src = '/csu_gallery_hero_real.png'; }}
-                  style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                  loading="lazy"
+                  style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: item.isFeaturedEvent ? 'center 20%' : 'center' }}
                 />
               <span className="badge badge-info" style={{ position: 'absolute', top: '10px', right: '10px', backdropFilter: 'blur(4px)', background: 'rgba(59, 130, 246, 0.85)', color: '#fff' }}>
                 {item.category === 'programmes' ? 'Programme' : item.category === 'cliniques' ? 'Structure' : 'Ménage'}
@@ -385,7 +561,7 @@ export default function GalerieCSU({ lang, portalMode, agentUser }) {
                 <span><ProIcon name="map-pin" /> {(item.location || '').split(',')[0]}</span>
                 <span><ProIcon name="calendar" /> {item.date}</span>
               </div>
-              {canManageGallery && (
+              {canManageGallery && !item.isFeaturedEvent && (
                 <div style={{ display: 'flex', gap: '0.5rem', marginTop: '0.85rem', paddingTop: '0.75rem', borderTop: '1px dashed var(--border-color)' }}>
                   <button
                     type="button"
