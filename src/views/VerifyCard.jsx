@@ -351,12 +351,63 @@ export default function VerifyCard({ setView = null, citizenUser = null, setCiti
   const rafRef = React.useRef(null);
   const liveScanRef = React.useRef(false);
   const barcodeBusyRef = React.useRef(false);
+  const barcodeDetectorRef = React.useRef(null);
+  const audioCtxRef = React.useRef(null);
   const frameCountRef = React.useRef(0);
   // '' = pas d'erreur | 'MOBILE_PHOTO_MODE' | 'DENIED' | 'PHOTO_NO_QR'
   const [cameraError, setCameraError] = useState('');
+  const [torchNotice, setTorchNotice] = useState('');
 
-  // Un QR a été décodé (live ou photo) : vérification immédiate du code
+  // Débloquer l'AudioContext dès le geste utilisateur (nécessaire sur iOS/Android)
+  const unlockScanAudio = () => {
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      if (!audioCtxRef.current) {
+        audioCtxRef.current = new AudioCtx();
+      }
+      if (audioCtxRef.current.state === 'suspended') {
+        audioCtxRef.current.resume().catch(() => {});
+      }
+    } catch {}
+  };
+
+  // Signal sonore net (double bip de confirmation) + vibration haptique à la détection d'un QR
+  const playScanSuccessBeep = () => {
+    try {
+      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+        navigator.vibrate([70, 35, 90]);
+      }
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = audioCtxRef.current || new AudioCtx();
+      audioCtxRef.current = ctx;
+      if (ctx.state === 'suspended') {
+        ctx.resume().catch(() => {});
+      }
+      const now = ctx.currentTime;
+      const playTone = (freq, startOffset, duration) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, now + startOffset);
+        gain.gain.setValueAtTime(0.001, now + startOffset);
+        gain.gain.exponentialRampToValueAtTime(0.32, now + startOffset + 0.012);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + startOffset + duration);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + startOffset);
+        osc.stop(now + startOffset + duration + 0.02);
+      };
+      // Double bip clair façon scanner professionnel
+      playTone(1175, 0, 0.09);
+      playTone(1760, 0.1, 0.14);
+    } catch {}
+  };
+
+  // Un QR a été décodé (live ou photo) : bip sonore immédiat + vérification du code
   const handleDecoded = (text) => {
+    playScanSuccessBeep();
     stopCameraScan();
     verify(text);
   };
@@ -472,19 +523,22 @@ export default function VerifyCard({ setView = null, citizenUser = null, setCiti
     return null;
   };
 
-  // Balayage en continu des frames vidéo (BarcodeDetector natif + jsQR multi-passes anti-flou)
+  // Balayage haute réactivité (BarcodeDetector natif à chaque frame + jsQR rapide & anti-faible-luminosité)
   const scanFrame = () => {
     if (!liveScanRef.current || !videoRef.current || !canvasScanRef.current) return;
     const v = videoRef.current;
-    if (v.readyState === v.HAVE_ENOUGH_DATA && v.videoWidth > 0) {
+    if (v.readyState >= 2 && v.videoWidth > 0) {
       setCameraActive(true);
       frameCountRef.current += 1;
 
-      if (typeof window !== 'undefined' && 'BarcodeDetector' in window && !barcodeBusyRef.current && frameCountRef.current % 4 === 1) {
+      // 1. Détection matérielle native à chaque frame disponible (ultra rapide sur Android/Chrome)
+      if (typeof window !== 'undefined' && 'BarcodeDetector' in window && !barcodeBusyRef.current) {
         barcodeBusyRef.current = true;
         try {
-          const detector = new window.BarcodeDetector({ formats: ['qr_code'] });
-          detector.detect(v)
+          if (!barcodeDetectorRef.current) {
+            barcodeDetectorRef.current = new window.BarcodeDetector({ formats: ['qr_code'] });
+          }
+          barcodeDetectorRef.current.detect(v)
             .then((barcodes) => {
               if (liveScanRef.current && barcodes && barcodes.length > 0 && barcodes[0].rawValue) {
                 handleDecoded(barcodes[0].rawValue);
@@ -497,29 +551,43 @@ export default function VerifyCard({ setView = null, citizenUser = null, setCiti
         }
       }
 
-      const thorough = frameCountRef.current % 4 === 0;
-      const decoded = decodeBlurryQrCanvas(v, v.videoWidth, v.videoHeight, { thorough, binaryMulti: false });
-      if (decoded) {
-        handleDecoded(decoded);
-        return;
+      // 2. Décodage logiciel jsQR haute sensibilité (zoom central + renforcement contraste en zone sombre)
+      if (frameCountRef.current % 2 === 0) {
+        const thorough = frameCountRef.current % 4 === 0;
+        const decoded = decodeBlurryQrCanvas(v, v.videoWidth, v.videoHeight, { thorough, binaryMulti: thorough });
+        if (decoded) {
+          handleDecoded(decoded);
+          return;
+        }
       }
     }
     rafRef.current = requestAnimationFrame(scanFrame);
   };
 
   const toggleTorch = async () => {
+    setTorchNotice('');
     try {
       const track = streamRef.current && streamRef.current.getVideoTracks && streamRef.current.getVideoTracks()[0];
-      if (!track) return;
+      if (!track || !track.applyConstraints) {
+        setTorchNotice('Lampe torche non disponible sur cet appareil.');
+        return;
+      }
       const next = !torchOn;
-      await track.applyConstraints({ advanced: [{ torch: next }] });
+      try {
+        await track.applyConstraints({ advanced: [{ torch: next }] });
+      } catch {
+        await track.applyConstraints({ torch: next });
+      }
       setTorchOn(next);
     } catch (err) {
       console.warn('Lampe torche indisponible:', err);
+      setTorchNotice('Lampe torche non supportée par ce navigateur ou cet appareil.');
     }
   };
 
   const startCameraScan = () => {
+    unlockScanAudio();
+    setTorchNotice('');
     setCameraActive(false);
     setShowCameraScanner(true);
   };
@@ -565,8 +633,14 @@ export default function VerifyCard({ setView = null, citizenUser = null, setCiti
       try {
         let stream;
         try {
-          stream = await navigator.mediaDevices.getUserMedia({ 
-            video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 }, focusMode: { ideal: 'continuous' } } 
+          stream = await navigator.mediaDevices.getUserMedia({
+            video: {
+              facingMode: { ideal: 'environment' },
+              width: { ideal: 1280 },
+              height: { ideal: 720 },
+              frameRate: { ideal: 30 },
+              focusMode: { ideal: 'continuous' }
+            }
           });
           // eslint-disable-next-line no-unused-vars -- Repli de contrainte : on retente une caméra arrière sans réglage de résolution. L'échec est géré par le catch `e2` plus bas.
         } catch (e1) {
@@ -645,8 +719,15 @@ export default function VerifyCard({ setView = null, citizenUser = null, setCiti
 
   const stopCameraScan = () => {
     liveScanRef.current = false;
+    try {
+      const track = streamRef.current && streamRef.current.getVideoTracks && streamRef.current.getVideoTracks()[0];
+      if (track && torchOn && track.applyConstraints) {
+        track.applyConstraints({ advanced: [{ torch: false }] }).catch(() => {});
+      }
+    } catch {}
     setTorchAvailable(false);
     setTorchOn(false);
+    setTorchNotice('');
     if (rafRef.current) cancelAnimationFrame(rafRef.current);
     if (streamRef.current) {
       streamRef.current.getTracks().forEach(track => track.stop());
@@ -1831,17 +1912,26 @@ export default function VerifyCard({ setView = null, citizenUser = null, setCiti
               )}
             </div>
 
-            {cameraActive && !cameraError && torchAvailable && (
-              <div className="mb-2.5 d-flex justify-content-center">
+            {cameraActive && !cameraError && (
+              <div className="mb-2.5 d-flex flex-column align-items-center gap-1">
                 <button
                   type="button"
                   onClick={toggleTorch}
-                  className={`btn btn-sm fw-bold px-3.5 py-2 d-inline-flex align-items-center gap-2 ${torchOn ? 'btn-warning' : 'btn-outline-secondary'}`}
-                  style={{ borderRadius: '12px', fontSize: '0.84rem' }}
+                  className={`btn btn-sm fw-bold px-4 py-2 d-inline-flex align-items-center gap-2 ${torchOn ? 'btn-warning text-dark' : 'btn-outline-warning'}`}
+                  style={{
+                    borderRadius: '12px',
+                    fontSize: '0.86rem',
+                    boxShadow: torchOn ? '0 0 16px rgba(245, 158, 11, 0.55)' : 'none'
+                  }}
                 >
-                  <ProIcon name="zap" />
-                  <span>{torchOn ? 'Éteindre la lampe torche' : 'Allumer la lampe torche'}</span>
+                  <ProIcon name="zap" size={16} />
+                  <span>{torchOn ? 'Torche allumée (éteindre)' : 'Allumer la torche (zone sombre)'}</span>
                 </button>
+                {torchNotice && (
+                  <small style={{ color: '#f59e0b', fontSize: '0.74rem', fontWeight: 600 }}>
+                    {torchNotice}
+                  </small>
+                )}
               </div>
             )}
 

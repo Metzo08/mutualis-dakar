@@ -1,14 +1,16 @@
 import ProIcon from './ProIcon';
 /**
  * MobileTabBar Component — Bottom Tab Bar for Mobile Navigation
- * Conforme au Cahier des Charges Section 3 : Ergonomie Mobile
+ * Accès direct 1-tap sur mobile (connecté ou non connecté) :
+ * Accueil, Adhésion, Ma carte (scan QR), Galerie CSU et Aide Zahara.
  */
 export default function MobileTabBar({ view, setView, lang = 'fr', setChatOpen = null }) {
   const tabs = [
-    { id: 'home', icon: <ProIcon name="home" />, labelFr: 'Accueil', labelWo: 'Kër' },
-    { id: 'verify', icon: <ProIcon name="credit-card" />, labelFr: 'Ma carte', labelWo: 'Samay karte' },
-    { id: 'payments', icon: <ProIcon name="smartphone" />, labelFr: 'Paiement', labelWo: 'Fay' },
-    { id: 'chatbot', icon: <ProIcon name="message-square" />, labelFr: 'Aide Zahara', labelWo: 'Dimbali' }
+    { id: 'home', icon: <ProIcon name="home" size={19} />, labelFr: 'Accueil', labelWo: 'Kër' },
+    { id: 'services', icon: <ProIcon name="user-plus" size={19} />, labelFr: 'Adhésion', labelWo: 'Mbindu' },
+    { id: 'verify', icon: <ProIcon name="credit-card" size={19} />, labelFr: 'Ma carte', labelWo: 'Samay kàrt' },
+    { id: 'galerie', icon: <ProIcon name="image" size={19} />, labelFr: 'Galerie', labelWo: 'Natal' },
+    { id: 'chatbot', icon: <ProIcon name="message-square" size={19} />, labelFr: 'Zahara', labelWo: 'Zahara' }
   ];
 
   return (
@@ -25,7 +27,7 @@ export default function MobileTabBar({ view, setView, lang = 'fr', setChatOpen =
       boxShadow: '0 -4px 20px rgba(0, 0, 0, 0.08)',
       justifyContent: 'space-around',
       alignItems: 'center',
-      padding: '0 0.5rem'
+      padding: '0 0.25rem'
     }}>
       {tabs.map((tab) => {
         const isActive = view === tab.id;
@@ -41,6 +43,7 @@ export default function MobileTabBar({ view, setView, lang = 'fr', setChatOpen =
                 if (setChatOpen) setChatOpen(true);
               } else {
                 setView(tab.id);
+                window.scrollTo({ top: 0, behavior: 'smooth' });
               }
             }}
             style={{
@@ -52,15 +55,16 @@ export default function MobileTabBar({ view, setView, lang = 'fr', setChatOpen =
               background: 'transparent',
               border: 'none',
               color: isActive ? 'var(--primary)' : 'var(--text-muted)',
-              fontSize: '0.72rem',
+              fontSize: '0.67rem',
               fontWeight: isActive ? '700' : '500',
               cursor: 'pointer',
-              padding: '0.35rem 0',
-              gap: '0.15rem',
+              padding: '0.3rem 0',
+              gap: '0.18rem',
+              whiteSpace: 'nowrap',
               transition: 'all 0.15s ease'
             }}
           >
-            <span style={{ fontSize: '1.25rem', lineHeight: 1 }}>{tab.icon}</span>
+            <span style={{ fontSize: '1.15rem', lineHeight: 1 }}>{tab.icon}</span>
             <span>{label}</span>
           </button>
         );
