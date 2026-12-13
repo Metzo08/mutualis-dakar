@@ -368,19 +368,16 @@ router.get('/api/accounts/:cmuNumber/access-code', async (req, res) => {
       return res.status(404).json({ error: 'Assuré introuvable.' });
     }
     const b = rowRes.rows[0];
-    let code = clean(b.access_code);
-    if (!code) {
-      const bcrypt = require('bcrypt');
-      code = generateSixDigitCode();
-      const hashed = await bcrypt.hash(code, 10);
-      await query('UPDATE beneficiaries SET access_code = $1, pin_code = $2 WHERE id = $3', [code, hashed, b.id]);
-    }
+    // Bonne pratique sécurité : ne jamais stocker ni ré-exposer un mot de passe en clair en base.
+    // Si un ancien code temporaire existe, on le masque ; l'agent peut générer un code temporaire unique via POST.
     return res.json({
       ok: true,
       cmuNumber: canonicalCmu,
-      accessCode: code,
+      accessCode: null,
+      hashedOnly: true,
       phone: b.phone || '',
-      hasPhone: Boolean(clean(b.phone))
+      hasPhone: Boolean(clean(b.phone)),
+      message: "Le code personnel de l'assuré est protégé par hash bcrypt. Utilisez « Renouveler » pour émettre un code temporaire."
     });
   } catch (err) {
     console.error('[Accounts] GET access-code impossible :', err.message);
@@ -404,7 +401,7 @@ router.post('/api/accounts/:cmuNumber/access-code', async (req, res) => {
     const newCode = customCode || generateSixDigitCode();
     const bcrypt = require('bcrypt');
     const hashed = await bcrypt.hash(newCode, 10);
-    await query('UPDATE beneficiaries SET access_code = $1, pin_code = $2, pin_changed_at = NULL WHERE cmu_number = $3', [newCode, hashed, canonicalCmu]);
+    await query('UPDATE beneficiaries SET access_code = NULL, pin_code = $1, pin_changed_at = NULL WHERE cmu_number = $2', [hashed, canonicalCmu]);
     await recordAudit({
       action: 'CODE_ACCES_MODIFIE',
       actor: actorOf(req.user),

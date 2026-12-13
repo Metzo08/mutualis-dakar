@@ -20,9 +20,14 @@ const queryClient = new QueryClient({
 // Tant que le backend n'a pas répondu, src/utils/lanIp.js interroge
 // lui-même /api/lan-ip — cette requête est donc un simple préchauffage.
 try {
+  const host = (typeof window !== 'undefined' && window.location && window.location.hostname) || '';
+  const isLocalLanDev =
+    host === 'localhost' ||
+    host === '127.0.0.1' ||
+    /^192\.168\.|^10\.|^172\.(1[6-9]|2\d|3[01])\./.test(host);
   const apiBase = (typeof window !== 'undefined' && window.API_BASE_URL) || '';
 
-  fetch(`${apiBase}/api/lan-ip`)
+  if (isLocalLanDev) fetch(`${apiBase}/api/lan-ip`)
     .then(res => (res && res.ok) ? res.json() : null)
     .then(data => {
       // On n'écrit que si le backend renvoie une vraie adresse : y mettre

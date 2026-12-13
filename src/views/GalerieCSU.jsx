@@ -657,7 +657,7 @@ export default function GalerieCSU({ lang, portalMode, agentUser }) {
         </div>
       ) : (
         <div className="grid grid-3" style={{ gap: '2rem' }}>
-          {filteredItems.map(item => (
+          {filteredItems.map((item, idx) => (
             <div 
               key={item.id} 
               className="card fade-in-up" 
@@ -679,7 +679,8 @@ export default function GalerieCSU({ lang, portalMode, agentUser }) {
                   src={item.image} 
                   alt={item.title}
                   onError={(e) => { e.target.onerror = null; e.target.src = '/csu_gallery_hero_real.png'; }}
-                  loading="lazy"
+                  loading={idx < 4 ? 'eager' : 'lazy'}
+                  fetchPriority={idx < 4 ? 'high' : 'auto'}
                   style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: item.isFeaturedEvent ? 'center 20%' : 'center' }}
                 />
               <span className="badge badge-info" style={{ position: 'absolute', top: '10px', right: '10px', backdropFilter: 'blur(4px)', background: 'rgba(59, 130, 246, 0.85)', color: '#fff' }}>
