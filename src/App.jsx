@@ -508,19 +508,56 @@ export default function App() {
     }
   }, [view, servicesTab]);
 
-  // Offline / Online status
+  // Offline / Online status (double vérification navigateur + ping serveur pour éviter les faux "Mode hors ligne" sur mobile)
   const [isOffline, setIsOffline] = useState(!navigator.onLine);
 
   useEffect(() => {
-    const handleOnline = () => setIsOffline(false);
-    const handleOffline = () => setIsOffline(true);
+    try { sessionStorage.removeItem('senmutuelles-chunk-reload'); } catch {}
 
+    let active = true;
+    const verifyConnectivity = async () => {
+      if (navigator.onLine) {
+        if (active) setIsOffline(false);
+        return;
+      }
+      // Sur mobile Android/PWA, navigator.onLine peut rester bloqué à false après bascule Wi-Fi/4G
+      try {
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 3500);
+        const res = await fetch(`${window.API_BASE_URL || ''}/api/health`, {
+          method: 'GET',
+          cache: 'no-store',
+          signal: ctrl.signal
+        });
+        clearTimeout(timer);
+        if (active && res.ok) {
+          setIsOffline(false);
+          return;
+        }
+      } catch {
+        // Vraiment hors-ligne
+      }
+      if (active) setIsOffline(true);
+    };
+
+    const handleOnline = () => setIsOffline(false);
+    const handleOffline = () => { void verifyConnectivity(); };
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void verifyConnectivity();
+      }
+    };
+
+    void verifyConnectivity();
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
+    document.addEventListener('visibilitychange', handleVisibility);
 
     return () => {
+      active = false;
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
+      document.removeEventListener('visibilitychange', handleVisibility);
     };
   }, []);
 
@@ -1574,8 +1611,25 @@ export default function App() {
 
             {/* Offline Indicator */}
             {isOffline && (
-              <span className="badge badge-danger" style={{ fontSize: '0.75rem', fontWeight: 'bold', backgroundColor: 'var(--danger)', color: '#fff', animation: 'pulse 2s infinite' }}>
-                <ProIcon name="alert-triangle" color="#d97706" /> Mode hors ligne
+              <span
+                className="badge badge-danger"
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.3rem',
+                  padding: '0.28rem 0.65rem',
+                  borderRadius: '999px',
+                  fontSize: '0.7rem',
+                  fontWeight: 700,
+                  lineHeight: 1.1,
+                  whiteSpace: 'nowrap',
+                  flexShrink: 0,
+                  backgroundColor: 'var(--danger)',
+                  color: '#fff',
+                  animation: 'pulse 2s infinite'
+                }}
+              >
+                <ProIcon name="alert-triangle" color="#ffffff" size={12} /> {lang === 'fr' ? 'Hors ligne' : 'Amul internet'}
               </span>
             )}
 

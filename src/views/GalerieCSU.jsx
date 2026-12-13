@@ -230,6 +230,145 @@ export default function GalerieCSU({ lang, portalMode, agentUser }) {
     }
   ];
 
+  const villeDakarCeremonyItems = [
+    {
+      id: 'ville-dakar-01',
+      isFeaturedEvent: true,
+      image: '/galerie-ville-dakar/ceremonie-ville-dakar-01.jpg',
+      category: 'programmes',
+      title_fr: 'Remise des cartes d’assurés aux agents de la Ville de Dakar par le Président de la MSD de Dakar',
+      title_wo: 'Joxé kàrt assuré ci liggéeykati Mairie bu Dakar ak Njiitu MSD bu Dakar',
+      description_fr: 'Cérémonie officielle du 24 septembre 2026 : remise des cartes d’assurés par Moustapha Mbengue, Président de la MSD de Dakar, aux agents de la Ville de Dakar pour renforcer leur couverture maladie.',
+      description_wo: 'Ndaje 24 septàmbar 2026 : Njiitu MSD bu Dakar di joxé kàrt assuré ci liggéeykati Mairie bu Dakar.',
+      location_fr: 'Hôtel de Ville de Dakar',
+      location_wo: 'Hôtel de Ville bu Dakar',
+      date_fr: '24 Septembre 2026',
+      date_wo: '24 Septàmbar 2026',
+      impact_fr: 'Agents de la Ville de Dakar couverts (MSD de Dakar)',
+      impact_wo: 'Liggéeykati Ville de Dakar yu jot seen kàrt CSU',
+      tags: ['MSD de Dakar', 'Ville de Dakar', '24 Septembre 2026', 'Cartes assurés']
+    },
+    {
+      id: 'ville-dakar-02',
+      isFeaturedEvent: true,
+      image: '/galerie-ville-dakar/ceremonie-ville-dakar-02.jpg',
+      category: 'programmes',
+      title_fr: 'Cérémonie MSD de Dakar & Ville de Dakar : remise en main propre des cartes',
+      title_wo: 'Ndaje MSD bu Dakar ak Ville de Dakar : joxé kàrt yi',
+      description_fr: 'Le Président de la MSD de Dakar procède à la remise officielle des cartes d’assurés aux agents municipaux de la Ville de Dakar le 24 septembre 2026.',
+      description_wo: 'Njiitu MSD bu Dakar di joxé kàrt assuré ci loxoy liggéeykati Ville de Dakar.',
+      location_fr: 'Hôtel de Ville de Dakar',
+      location_wo: 'Hôtel de Ville bu Dakar',
+      date_fr: '24 Septembre 2026',
+      date_wo: '24 Septàmbar 2026',
+      impact_fr: 'Accès immédiat aux structures conventionnées MSDD',
+      impact_wo: 'Fajj ci fajukaay yi conventionné ak MSDD',
+      tags: ['MSD de Dakar', 'Ville de Dakar', '24 Septembre 2026']
+    },
+    {
+      id: 'ville-dakar-03',
+      isFeaturedEvent: true,
+      image: '/galerie-ville-dakar/ceremonie-ville-dakar-03.jpg',
+      category: 'programmes',
+      title_fr: 'Partenariat institutionnel MSD de Dakar et Ville de Dakar',
+      title_wo: 'Liggéeyandoo ci diggante MSD bu Dakar ak Ville de Dakar',
+      description_fr: 'Temps fort de la cérémonie du 24 septembre 2026 marquant l’engagement conjoint de la MSD de Dakar et de la Ville de Dakar pour la protection sociale des agents municipaux.',
+      description_wo: 'Xew-xew bu mag ci 24 septàmbar 2026 ngir karàngé wér-gi-yaramu liggéeykati Ville de Dakar.',
+      location_fr: 'Hôtel de Ville de Dakar',
+      location_wo: 'Hôtel de Ville bu Dakar',
+      date_fr: '24 Septembre 2026',
+      date_wo: '24 Septàmbar 2026',
+      impact_fr: 'Protection sociale des agents municipaux',
+      impact_wo: 'Karàngé wér-gi-yaramu liggéeykat yi',
+      tags: ['MSD de Dakar', 'Ville de Dakar', 'CSU']
+    },
+    {
+      id: 'ville-dakar-04',
+      isFeaturedEvent: true,
+      image: '/galerie-ville-dakar/ceremonie-ville-dakar-04.jpg',
+      category: 'communautaire',
+      title_fr: 'Mobilisation des agents de la Ville de Dakar pour la réception de leurs cartes',
+      title_wo: 'Mbooloo liggéeykati Ville de Dakar ngir jot seen kàrt',
+      description_fr: 'Les agents de la Ville de Dakar réunis le 24 septembre 2026 lors de la cérémonie de remise des cartes d’assurés présidée par le Président de la MSD de Dakar.',
+      description_wo: 'Liggéeykati Ville de Dakar yu dajé ci 24 septàmbar 2026 ngir jot seen kàrt assuré.',
+      location_fr: 'Hôtel de Ville de Dakar',
+      location_wo: 'Hôtel de Ville bu Dakar',
+      date_fr: '24 Septembre 2026',
+      date_wo: '24 Septàmbar 2026',
+      impact_fr: 'Couverture maladie active pour les agents et familles',
+      impact_wo: 'Karàngé wér-gi-yaram ngir liggéeykat yi ak seen njaboot',
+      tags: ['Ville de Dakar', 'MSD de Dakar', '24 Septembre 2026']
+    },
+    {
+      id: 'ville-dakar-05',
+      isFeaturedEvent: true,
+      image: '/galerie-ville-dakar/ceremonie-ville-dakar-05.jpg',
+      category: 'programmes',
+      title_fr: 'Allocution et remise solennelle des cartes d’assurés (24 septembre 2026)',
+      title_wo: 'Kàddu ak joxé kàrt assuré yi (24 septàmbar 2026)',
+      description_fr: 'Intervention du Président de la MSD de Dakar devant les autorités et agents de la Ville de Dakar à l’occasion de la remise des cartes d’assurés.',
+      description_wo: 'Kàdduy Njiitu MSD bu Dakar ci kanamu kilifa yi ak liggéeykati Ville de Dakar.',
+      location_fr: 'Hôtel de Ville de Dakar',
+      location_wo: 'Hôtel de Ville bu Dakar',
+      date_fr: '24 Septembre 2026',
+      date_wo: '24 Septàmbar 2026',
+      impact_fr: 'Extension de la couverture santé à Dakar',
+      impact_wo: 'Yokk karàngé wér-gi-yaram ci Dakar',
+      tags: ['MSD de Dakar', 'Ville de Dakar', 'Moustapha Mbengue']
+    },
+    {
+      id: 'ville-dakar-06',
+      isFeaturedEvent: true,
+      image: '/galerie-ville-dakar/ceremonie-ville-dakar-06.jpg',
+      category: 'communautaire',
+      title_fr: 'Remise des cartes aux bénéficiaires de la Ville de Dakar',
+      title_wo: 'Joxé kàrt yi ci liggéeykati Ville de Dakar',
+      description_fr: 'Séquence de remise directe des cartes d’assurés aux agents de la Ville de Dakar par le Président de la MSD de Dakar le 24 septembre 2026.',
+      description_wo: 'Joxé kàrt assuré ci loxoy liggéeykati Ville de Dakar ci 24 septàmbar 2026.',
+      location_fr: 'Hôtel de Ville de Dakar',
+      location_wo: 'Hôtel de Ville bu Dakar',
+      date_fr: '24 Septembre 2026',
+      date_wo: '24 Septàmbar 2026',
+      impact_fr: 'Prise en charge tiers-payant 80% hôpitaux / 50% pharmacies',
+      impact_wo: 'Fajj 80% ci lopitaal ak 50% ci farmasi',
+      tags: ['Ville de Dakar', 'MSD de Dakar', 'Cartes assurés']
+    },
+    {
+      id: 'ville-dakar-07',
+      isFeaturedEvent: true,
+      image: '/galerie-ville-dakar/ceremonie-ville-dakar-07.jpg',
+      category: 'communautaire',
+      title_fr: 'Échanges entre la MSD de Dakar et les agents municipaux',
+      title_wo: 'Waxtaan ci diggante MSD bu Dakar ak liggéeykati Mairie bi',
+      description_fr: 'Moment d’échange et de présentation des avantages de la carte d’assuré MSD de Dakar aux agents de la Ville de Dakar lors de la cérémonie du 24 septembre 2026.',
+      description_wo: 'Waxtaan ak wone njeuritou kàrt assuré MSD bu Dakar ci liggéeykati Ville de Dakar.',
+      location_fr: 'Hôtel de Ville de Dakar',
+      location_wo: 'Hôtel de Ville bu Dakar',
+      date_fr: '24 Septembre 2026',
+      date_wo: '24 Septàmbar 2026',
+      impact_fr: 'Sensibilisation au parcours de soins conventionné',
+      impact_wo: 'Xamle yoonu fajj ci fajukaay yi conventionné',
+      tags: ['MSD de Dakar', 'Ville de Dakar', 'Sensibilisation']
+    },
+    {
+      id: 'ville-dakar-08',
+      isFeaturedEvent: true,
+      image: '/galerie-ville-dakar/ceremonie-ville-dakar-08.jpg',
+      category: 'programmes',
+      title_fr: 'Clôture de la cérémonie de remise des cartes aux agents de la Ville de Dakar',
+      title_wo: 'Tëj ndaje joxé kàrt assuré ci liggéeykati Ville de Dakar',
+      description_fr: 'Photo souvenir et clôture officielle de la cérémonie du 24 septembre 2026 présidée par le Président de la MSD de Dakar aux côtés des agents de la Ville de Dakar.',
+      description_wo: 'Natalu tëj ndaje 24 septàmbar 2026 ak Njiitu MSD bu Dakar ak liggéeykati Ville de Dakar.',
+      location_fr: 'Hôtel de Ville de Dakar',
+      location_wo: 'Hôtel de Ville bu Dakar',
+      date_fr: '24 Septembre 2026',
+      date_wo: '24 Septàmbar 2026',
+      impact_fr: 'Solidarité et protection santé pour la Ville de Dakar',
+      impact_wo: 'Ndimbal ak karàngé wér-gi-yaram ngir Ville de Dakar',
+      tags: ['MSD de Dakar', 'Ville de Dakar', '24 Septembre 2026']
+    }
+  ];
+
   const defaultGalleryItems = [
     {
       id: 1,
@@ -297,7 +436,7 @@ export default function GalerieCSU({ lang, portalMode, agentUser }) {
     : (Array.isArray(galleryRaw)
         ? (galleryRaw.length > 0 ? galleryRaw : defaultGalleryItems)
         : (galleryRaw?.data?.length > 0 ? galleryRaw.data : defaultGalleryItems));
-  const gallerySource = isPending ? [] : [...diopSocialCeremonyItems, ...apiOrDefault];
+  const gallerySource = isPending ? [] : [...diopSocialCeremonyItems, ...villeDakarCeremonyItems, ...apiOrDefault];
   const galleryItems = gallerySource.map(item => ({
     id: item.id,
     isFeaturedEvent: Boolean(item.isFeaturedEvent),
