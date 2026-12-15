@@ -3,7 +3,50 @@
 // tableau de bord agent (KPIs), et carte CMU numérique vérifiable.
 const express = require('express');
 const crypto = require('crypto');
+const jwt = require('jsonwebtoken');
+const rateLimit = require('express-rate-limit');
 const { query } = require('./db');
+
+// Masquage strict du numéro de téléphone sur les vues publiques (anti-usurpation 4 derniers chiffres)
+function maskPhonePublic(phone) {
+  const digits = String(phone || '').replace(/\D/g, '');
+  if (digits.length < 4) return '';
+  return `${digits.slice(0, 2)} *** ** **`;
+}
+
+// Vérifie si l'appelant porte un JWT valide (agent/admin ou titulaire de la carte)
+function resolveAuthorizedCardViewer(req, beneficiary) {
+  const authHeader = String(req.headers['authorization'] || '');
+  if (!authHeader.startsWith('Bearer ')) return { isPrivileged: false, isOwner: false };
+  try {
+    const decoded = jwt.verify(authHeader.slice(7).trim(), JWT_SECRET);
+    const role = normalizeRole(decoded && decoded.role);
+    const isPrivileged = ['admin', 'agent', 'partner'].includes(role);
+    const tokenCmu = String((decoded && decoded.cmuNumber) || '').trim().toUpperCase();
+    const dbCmu = String((beneficiary && beneficiary.cmu_number) || '').trim().toUpperCase();
+    const isOwner = Boolean(
+      (decoded && decoded.id && beneficiary && Number(decoded.id) === Number(beneficiary.id)) ||
+      (tokenCmu && dbCmu && tokenCmu === dbCmu)
+    );
+    return { isPrivileged, isOwner };
+  } catch {
+    return { isPrivileged: false, isOwner: false };
+  }
+}
+
+// Rate-limiter strict anti-brute-force pour les codes PIN / activation de carte (10 essais / 15 min)
+const pinAccessLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => {
+    const ip = req.ip || req.connection?.remoteAddress || 'unknown';
+    const cmu = String(req.params?.cmuNumber || '').trim().toUpperCase();
+    return `${ip}|${cmu}`;
+  },
+  message: { ok: false, error: 'Trop de tentatives sur cette carte. Patientez 15 minutes ou contactez votre MSD.' }
+});
 const { validate } = require('./validateMiddleware');
 const { parsePagination } = require('./pagination');
 const { authenticateToken, requireRole, normalizeRole, JWT_SECRET } = require('./rbac');
@@ -99,20 +142,30 @@ router.delete('/api/csu/programs/:id', authenticateToken, requireRole('admin'), 
 // DEMANDES DE PRISE EN CHARGE (claims / remboursements / tiers-payant)
 // ============================================================================
 
-// Dépôt d'une demande de prise en charge (citoyen authentifié ou public pour tierce partie)
-router.post('/api/claims', validate(claimCreateSchema), async (req, res) => {
+// Dépôt d'une demande de prise en charge (authentification obligatoire + plafonnement serveur du taux)
+router.post('/api/claims', authenticateToken, validate(claimCreateSchema), async (req, res) => {
   try {
     const {
       beneficiaryId, beneficiaryName, phone, structureName, careType,
       careDescription, amount, coverageRate, treatmentDate
     } = req.body;
-    const reimbursedAmount = Math.round((amount * coverageRate) / 100);
+    const role = normalizeRole(req.user && req.user.role);
+    const isStaff = ['agent', 'admin', 'partner'].includes(role);
+    const effectiveBeneficiaryId = isStaff ? (beneficiaryId || null) : req.user.id;
+    const numericAmount = Number(amount);
+    if (!Number.isFinite(numericAmount) || numericAmount <= 0 || numericAmount > 50000000) {
+      return res.status(400).json({ error: 'Montant de soin invalide.' });
+    }
+    const isPharmacy = /pharma|m[eé]dic|ordonnance/i.test(String(careType || ''));
+    const maxAllowedRate = isPharmacy ? 50 : 80;
+    const safeCoverageRate = Math.min(maxAllowedRate, Math.max(0, Number(coverageRate) || maxAllowedRate));
+    const reimbursedAmount = Math.round((numericAmount * safeCoverageRate) / 100);
     const result = await query(
       `INSERT INTO claims (beneficiary_id, beneficiary_name, phone, structure_name, care_type, care_description, amount, coverage_rate, reimbursed_amount, status, treatment_date)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'pending', $10) RETURNING id, reimbursed_amount`,
       [
-        beneficiaryId || null, beneficiaryName, phone, structureName, careType,
-        careDescription || '', amount, coverageRate, reimbursedAmount,
+        effectiveBeneficiaryId, beneficiaryName, phone, structureName, careType,
+        careDescription || '', numericAmount, safeCoverageRate, reimbursedAmount,
         treatmentDate || null
       ]
     );
@@ -415,6 +468,9 @@ router.get('/api/cmu-card/:cmuNumber', async (req, res) => {
       minorDependents: resolvedMinors
     } = buildHouseholdDependents(b, siblingRows, familyRows);
 
+    const { isPrivileged, isOwner } = resolveAuthorizedCardViewer(req, b);
+    const canViewPrivatePii = isPrivileged || isOwner;
+
     res.json({
       id: b.id,
       valid: isValid,
@@ -428,12 +484,12 @@ router.get('/api/cmu-card/:cmuNumber', async (req, res) => {
       cardStatus: b.card_status || 'active',
       firstName: b.first_name || b.firstName || '',
       lastName: b.last_name || b.lastName || '',
-      birthDate: b.birth_date || b.birthDate || '',
-      birthPlace: b.birth_place || b.birthPlace || '',
+      birthDate: canViewPrivatePii ? (b.birth_date || b.birthDate || '') : '',
+      birthPlace: canViewPrivatePii ? (b.birth_place || b.birthPlace || '') : '',
       gender: b.gender || '',
-      bloodGroup: b.blood_group || b.bloodGroup || 'Non renseigné',
-      phone: b.phone || '',
-      address: b.address || '',
+      bloodGroup: canViewPrivatePii ? (b.blood_group || b.bloodGroup || 'Non renseigné') : 'Protégé',
+      phone: canViewPrivatePii ? (b.phone || '') : maskPhonePublic(b.phone),
+      address: canViewPrivatePii ? (b.address || '') : '',
       mutuelleName: b.mutuelle_name || b.mutuelleName || 'Mutuelle de santé départementale de Dakar',
       department: b.department || 'Dakar',
       msdCode: b.msd_code || b.msdCode || 'DKR',
@@ -446,9 +502,9 @@ router.get('/api/cmu-card/:cmuNumber', async (req, res) => {
       familyMembers: resolvedFamily,
       dependents: resolvedDependents,
       minorDependents: resolvedMinors,
-      cotisations: cotisationsRows,
-      guaranteeLetters: guaranteeRows,
-      purchaseOrders: orderRows,
+      cotisations: canViewPrivatePii ? cotisationsRows : [],
+      guaranteeLetters: canViewPrivatePii ? guaranteeRows : [],
+      purchaseOrders: canViewPrivatePii ? orderRows : [],
       checkedAt: new Date().toISOString()
     });
   } catch (err) {
@@ -462,11 +518,15 @@ router.get('/api/cmu-card/:cmuNumber', async (req, res) => {
 // seul un agent/téléphone ayant scanné ou saisi le code exact de la carte peut déchiffrer la fiche sans connexion.
 let offlineVaultCache = { builtAt: 0, payload: null };
 
-router.get('/api/offline-cards-vault', async (req, res) => {
+router.get('/api/offline-cards-vault', authenticateToken, async (req, res) => {
   try {
+    const callerRole = normalizeRole(req.user && req.user.role);
+    if (!['admin', 'agent', 'partner'].includes(callerRole)) {
+      return res.status(403).json({ error: 'Accès réservé aux agents MSD, prestataires de santé et administrateurs.' });
+    }
     const now = Date.now();
     if (offlineVaultCache.payload && (now - offlineVaultCache.builtAt) < 30 * 1000) {
-      res.setHeader('Cache-Control', 'public, max-age=30');
+      res.setHeader('Cache-Control', 'private, no-store');
       return res.json(offlineVaultCache.payload);
     }
 
@@ -566,8 +626,8 @@ router.get('/api/offline-cards-vault', async (req, res) => {
         birthPlace: b.birth_place || '',
         gender: b.gender || '',
         bloodGroup: b.blood_group || 'Non renseigné',
-        phone: b.phone || '',
-        address: b.address || '',
+        phone: maskPhonePublic(b.phone),
+        address: '',
         mutuelleName: b.mutuelle_name || 'MSD mutuelle de santé départementale de Dakar',
         department: b.department || 'Dakar',
         msdCode: b.msd_code || 'DKR',
@@ -609,7 +669,7 @@ router.get('/api/offline-cards-vault', async (req, res) => {
       entries
     };
     offlineVaultCache = { builtAt: now, payload };
-    res.setHeader('Cache-Control', 'public, max-age=30');
+    res.setHeader('Cache-Control', 'private, no-store');
     return res.json(payload);
   } catch (err) {
     console.error('[offline-cards-vault] Erreur :', err);
@@ -620,7 +680,7 @@ router.get('/api/offline-cards-vault', async (req, res) => {
 
 // Déverrouillage sécurisé de l'espace mobile assuré après scan du QR code
 // Vérifie le code d'accès personnel (pin_code bcrypt/legacy ou code temporaire émis par l'agent MSD)
-router.post('/api/cmu-card/:cmuNumber/unlock', async (req, res) => {
+router.post('/api/cmu-card/:cmuNumber/unlock', pinAccessLimiter, async (req, res) => {
   try {
     await ensurePinChangedColumn();
     const bcrypt = require('bcrypt');
@@ -842,7 +902,7 @@ router.post('/api/cmu-card/:cmuNumber/reset-code', authenticateToken, requireRol
 });
 
 // Définition / modification du code d'accès (mot de passe / PIN) par l'assuré depuis sa carte QR scannée
-router.post('/api/cmu-card/:cmuNumber/set-pin', async (req, res) => {
+router.post('/api/cmu-card/:cmuNumber/set-pin', pinAccessLimiter, async (req, res) => {
   try {
     await ensurePinChangedColumn();
     const bcrypt = require('bcrypt');

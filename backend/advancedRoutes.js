@@ -289,6 +289,12 @@ router.post('/api/payments/webhook/:provider', async (req, res) => {
     }
     const payment = payRes.rows[0];
 
+    // Idempotence stricte : un paiement déjà finalisé ne doit jamais être re-crédité lors d'un rejeu webhook
+    if (payment.status === 'success' || payment.webhook_received) {
+      await client.query('ROLLBACK');
+      return res.json({ ok: true, idempotent: true, reference, status: payment.status });
+    }
+
     // Vérification stricte de signature HMAC-SHA256 en temps constant (fail-closed en production)
     const expectedSig = String(req.headers['x-signature'] || '').trim();
     const webhookSecret = process.env.PAYMENT_WEBHOOK_SECRET || (process.env.NODE_ENV === 'production' ? '' : 'dev_webhook_secret');

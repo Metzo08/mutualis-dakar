@@ -294,11 +294,22 @@ app.use(sentinel.middleware());
 // ═════════════════
 app.use(maintenanceGate);
 
-// Rate Limiter for Auth Routes
+// Rate Limiter for Auth Routes (strict anti-brute-force : 20 essais / 15 min)
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 100,
-  message: { error: 'Trop de requêtes, veuillez réessayer plus tard.' }
+  max: 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Trop de tentatives de connexion. Veuillez réessayer dans 15 minutes.' }
+});
+
+// Rate Limiter dédié au journal d'erreurs client (anti-saturation disque)
+const clientLogLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Trop de logs envoyés.' }
 });
 
 // Rate Limiter global pour les endpoints sensibles (mutations)
@@ -856,15 +867,24 @@ app.get('/api/msd-dakar/facilities', async (req, res) => {
   }
 });
 
-app.post('/api/log', (req, res) => {
+app.post('/api/log', clientLogLimiter, async (req, res) => {
   try {
-    const fs = require('fs');
+    const fsp = require('fs').promises;
     const logPath = require('path').join(__dirname, 'frontend_error.log');
-    const { message, stack } = req.body;
-    fs.appendFileSync(logPath, `[${new Date().toISOString()}] ERROR: ${message}\nStack: ${stack}\n\n`);
+    const cleanLine = (val, maxLen) => String(val || '').replace(/[\r\n]+/g, ' | ').slice(0, maxLen);
+    const safeMsg = cleanLine(req.body?.message, 500);
+    const safeStack = cleanLine(req.body?.stack, 1500);
+    // Rotation défensive si le fichier dépasse 2 Mo
+    try {
+      const st = await fsp.stat(logPath);
+      if (st.size > 2 * 1024 * 1024) {
+        await fsp.truncate(logPath, 0);
+      }
+    } catch { /* fichier absent */ }
+    await fsp.appendFile(logPath, `[${new Date().toISOString()}] ERROR: ${safeMsg}\nStack: ${safeStack}\n\n`);
     res.json({ status: 'logged' });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'Journalisation indisponible.' });
   }
 });
 
