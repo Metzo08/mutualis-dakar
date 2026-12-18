@@ -114,7 +114,14 @@ _HEURE = re.compile(r"\b(\d{1,2})h(\d{2})?\b", re.IGNORECASE)
 _NOMBRE = re.compile(r"\b\d{1,3}(?:[\s\u00a0\u202f]\d{3})+\b|\b\d+\b")
 
 _LEXIQUE_METIER = [
+    (re.compile(r"\b15\s*000\s*(?:francs?\s*CFA|F\s*CFA|FCFA)\b", re.IGNORECASE), "ñetti junniy dërëm"),
+    (re.compile(r"\b10\s*500\s*(?:francs?\s*CFA|F\s*CFA|FCFA)\b", re.IGNORECASE), "ñaari junni ak téeméer ci dërëm"),
+    (re.compile(r"\b4\s*500\s*(?:francs?\s*CFA|F\s*CFA|FCFA)\b", re.IGNORECASE), "juróom-ñeenti téeméer"),
+    (re.compile(r"\b3\s*500\s*(?:francs?\s*CFA|F\s*CFA|FCFA)\b", re.IGNORECASE), "juróom-ñaari téeméer"),
+    (re.compile(r"\b1\s*000\s*(?:francs?\s*CFA|F\s*CFA|FCFA)\b", re.IGNORECASE), "ñaari téeméer"),
+    (re.compile(r"\b0\s*(?:francs?\s*CFA|F\s*CFA|FCFA)\b", re.IGNORECASE), "dara"),
     (re.compile(r"\bMUTUALIS\s+DAKAR\b", re.IGNORECASE), "Mutuwalis Ndakaaru"),
+    (re.compile(r"\bSenMutuelles\b", re.IGNORECASE), "Sèn Mutuwèl"),
     (re.compile(r"\bUNAMUSC\b", re.IGNORECASE), "Ounamousk"),
     (re.compile(r"\bCSU\b", re.IGNORECASE), "Sé És U"),
     (re.compile(r"\bCMU\b", re.IGNORECASE), "Sé Em U"),
@@ -126,7 +133,7 @@ _LEXIQUE_METIER = [
     (re.compile(r"\bFormule\s+Individuelle\b", re.IGNORECASE), "Bokk bu kenn"),
     (re.compile(r"\bFormule\s+Familiale\b", re.IGNORECASE), "Bokk bu njaboot"),
     (re.compile(r"\bCouverture\s+Santé\s+Universelle\b", re.IGNORECASE), "kàttanu wér-gi-yaram"),
-    (re.compile(r"\bLettre\s+de\s+garantie(?:\s+hospitalière)?\b", re.IGNORECASE), "kayitu fajukaay"),
+    (re.compile(r"\bLettres?\s+de\s+garantie(?:\s+hospitalière)?\b", re.IGNORECASE), "kayitu fajukaay"),
     (re.compile(r"\bBons?\s+de\s+commande(?:\s+pharmacie)?\b", re.IGNORECASE), "kayitu garab"),
     (re.compile(r"\bHôpital\s+Principal\b", re.IGNORECASE), "Opitaal Pirinsipal"),
     (re.compile(r"\bCHU\s+Fann\b", re.IGNORECASE), "Opitaal Faan"),
@@ -136,6 +143,11 @@ _LEXIQUE_METIER = [
     (re.compile(r"\bTélémédecine(?:\s+WebRTC)?\b", re.IGNORECASE), "waxtaan ak doktoor ci wideo"),
     (re.compile(r"\bServices\s+en\s+ligne\b", re.IGNORECASE), "liggéey ci internet bi"),
     (re.compile(r"\bNouvelle\s+adhésion\b", re.IGNORECASE), "bindu gu bees"),
+    (re.compile(r"\bpharmacies?\b", re.IGNORECASE), "farmasi"),
+    (re.compile(r"\bhôpitaux\b|\bhôpital\b", re.IGNORECASE), "opitaal"),
+    (re.compile(r"\bmédicaments?\b", re.IGNORECASE), "garab"),
+    (re.compile(r"\bmaternités?\b", re.IGNORECASE), "jiggéen ju ëmb ak wësin"),
+    (re.compile(r"\baccouchements?\b", re.IGNORECASE), "wësin"),
     (re.compile(r"\bZahara\b", re.IGNORECASE), "Saara"),
 ]
 

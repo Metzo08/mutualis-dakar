@@ -1516,23 +1516,23 @@ function getDakarTemporalContext(lang = 'fr') {
 }
 
 const CANONICAL_WOLOF_REPLIES = {
-  tarifs: "Formule Individuelle mooy 4 500 FCFA ci at mi. Formule Familiale mooy 1 000 FCFA carte ak 3 500 FCFA par nit. Mën nga fay ci Wave walla Orange Money.",
-  adhesion: "Ngir bokk ci mutuelle bi, demal ci Services en ligne, Nouvelle adhésion. Bindal say informations te fay 4 500 FCFA ci Wave walla Orange Money.",
-  csu: "CSU mooy Couverture Santé Universelle bu UNAMUSC. Dafa lay may 80% ba 100% ci hôpitaux, 50% ci pharmacie, ak gratuité 100% ci maternité.",
-  hopitaux: "Hôpitaux agréés yi ci Dakar ñooy Hôpital Principal, CHU Fann, Le Dantec, ak Abass Ndao. Prise en charge bi 80% ba 100% la ci lettre de garantie.",
-  pharmacie: "Bons de commande pharmacie yi dañuy fay 50% ci garab yi ci sa ordonnance. Pharmacien bi day scanner sa carte ngir wàññi 50% bi.",
-  maternite: "Maternité bi 100% gratuit la ci UNAMUSC. Lépp lu jëm ci consultation prénatale, kit d'accouchement ak vaccins liir yépp 0 FCFA la.",
-  parrainage: "Parrainage Solidaire bi 4 500 FCFA la par nit ci at mi ngir fayal mutuelle nit bu néewal doole ci Dakar.",
-  telemedecine: "Télémédecine bi dafa lay jokkoo ak doktoor ci wideo ngir mu bindal la sa ordonnance ci internet bi.",
-  reactivation: "Boo amee carte bu suspendre, mën nga ko fay ci 10 500 FCFA ci Wave walla Orange Money ngir say droits dellusi léegi.",
-  eleves: "CSU Élèves ak Daaras 1 000 FCFA rekk la ci at mi ngir ku nekk ci ndongo yi.",
-  jerejef: "Jërejëf sa mbokk ! Ci sa loxo laa nekk saa su nekk ci SenMutuelles. Yàlla na la Yàlla may wér !",
-  greeting: "Nanga def ! Jàmm rekk alxandulillaah. Man la Zahara, ndaw bu SenMutuelles. Lan laa la mënee dimbali ci sa mutuelle ?",
-  clarify: "Dégguma bu baax sa wax ji. Mën nga ma laaj ci wallu tarifs, hôpitaux, pharmacie, maternité walla CSU. Lan nga bëgg xam ?",
-  maternite_carte: "Jigéen bu ëmb boo amee sa carte CSU, lépp ci maternité ak accouchement 100% gratuit la, doo fay dara ! Soo amagul carte, binduwal ci 4 500 FCFA ci at mi rekk.",
-  pharmacie_exceptions: "Déedéet, du garab yépp. Garab génériques yi nekk ci liste nationale te bind ci sa ordonnance rekk lañuy fay ci 50%. Garab yu spécialités hors liste duñu ko jël.",
-  hopital_soins: "Ngir faju, demal ci hôpitaux agréés yi mel ni Principal, Fann, Le Dantec walla Abass Ndao ak sa lettre de garantie 80% ba 100%, te garab yi ci pharmacie agréée 50% la.",
-  wolof_confirm: "Waaw, dégg naa wolof bu baax ! Man la Zahara ci SenMutuelles. Laaj ma ci tarifs, CSU, maternité, hôpitaux walla pharmacie !"
+  tarifs: "Kenn ki juróom-ñeenti téeméer (4 500 FCFA) la ci at mi : ñaari téeméer ngir kàrt gi ak juróom-ñaari téeméer ci fay gi. Ci njaboot gi, ñaari téeméer kàrt njiitu kër gi ak juróom-ñaari téeméer ci kenn ku nekk. Mën nga fay ci Weew walla Oraas Moni.",
+  adhesion: "Ngir bokk ci mituwèl bi, demal ci liggéey ci internet bi, tànn bindu gu bees. Bindal sa tur, dugal sa nataal ak sa kàrtu identite, te fay juróom-ñeenti téeméer (4 500 FCFA) ci Weew walla Oraas Moni.",
+  csu: "CSU mooy kàttanu wér-gi-yaram bu Unamusk ci Sénégal. Dafa lay may juróom-ñett fukk ba téeméer ci téeméer ci opitaal yi, genn-wàll bi ci farmasi, te jiggéen ju ëmb doo fay dara.",
+  hopitaux: "Opitaal yiñu àndal ci Ndakaaru ñooy Opitaal Pirinsipal, Opitaal Faan, Opitaal Dantek, Abaas Ndaw ak Dalal Jàmm. Ak kayitu fajukaay, mituwèl bi day fay juróom-ñett fukk ba téeméer ci téeméer.",
+  pharmacie: "Ci farmasi buñu àndal, kayitu garab bi dafay fay genn-wàll bi (50 %) ci garab génériques yi ci sa ordonnance. Farmasi bi day skaner sa kàrt ci saa si.",
+  maternite: "Jiggéen ju ëmb, sa seetlu yépp, wësin gi, këyitu wësin ak ñakk liir yi yépp téeméer ci téeméer dara lañu ci Unamusk, doo fay dara.",
+  parrainage: "Parrainage solidaire bi juróom-ñeenti téeméer (4 500 FCFA) la ci at mi ngir may nit bu néew doole kàrtu wér-gi-yaram ci Ndakaaru.",
+  telemedecine: "Waxtaan ak doktoor ci wideo dafay jokkoo ak doktoor bu am xam-xam ci sa telefon, mu seet la te yónnee la sa kayitu garab ci saa si.",
+  reactivation: "Boo amee kàrt buñu tëj, mën nga ko ubbiwaat ci ñaari junni ak téeméer ci dërëm (10 500 FCFA) ci Weew walla Oraas Moni ngir say droits dellusi léegi.",
+  eleves: "CSU ndongo yi ak daara yi ñaari téeméer (1 000 FCFA) rekk la ci at mi ngir ndongo bu nekk.",
+  jerejef: "Jërëjëf sa mbokk ! Ci sa loxo laa nekk saa su nekk ci Sèn Mutuwèl. Yàlla na la Yàlla may wér !",
+  greeting: "Nanga def ! Jàmm rekk alxandulillaah. Man la Saara, sa ndaw ci Sèn Mutuwèl. Lan laa la mënee dimbali tey ?",
+  clarify: "Dégguma bu baax sa wax ji. Mën nga ma laaj ci wallu fay gi, opitaal yi, farmasi, jiggéen ju ëmb walla kàrtu CSU. Lan nga bëgg xam ?",
+  maternite_carte: "Jiggéen ju ëmb boo amee sa kàrtu CSU, lépp ci seetlu ak wësin téeméer ci téeméer dara la, doo fay dara ! Soo amagul kàrt, binduwal ci juróom-ñeenti téeméer (4 500 FCFA) ci at mi rekk.",
+  pharmacie_exceptions: "Déedéet, du garab yépp. Garab génériques yu am solo yi nekk ci ordonnance bi rekk lañuy fay genn-wàll bi. Vitamines walla garab yu dul yu jëfandikoo wér-gi-yaram duñu bokk.",
+  hopital_soins: "Ngir faju, demal ci Opitaal Pirinsipal, Faan, Dantek, Abaas Ndaw walla Dalal Jàmm ak sa kayitu fajukaay (80 % ba 100 %), te garab yi ci farmasi genn-wàll bi la.",
+  wolof_confirm: "Waaw, dégg naa wolof bu baax ! Man la Saara ci Sèn Mutuwèl. Laaj ma ci fay gi, CSU, jiggéen ju ëmb, opitaal yi walla garab ci farmasi !"
 };
 
 /**
@@ -1724,7 +1724,7 @@ async function resolveChatbotReply({ message, lang, history, isVoiceInput, whisp
     // 7. Parrainage solidaire
     if (/(parrain|parrenaj|d[ée]muni|solidaire)/i.test(cleanW)) {
       return {
-        response: "Parrainage solidaire bi diourome nieutt temerr (4 500 FCFA) la ci at mi ngir nga mën a fayal mutuelle de santé nit bu néew doole ci Sénégal.",
+        response: "Parrainage solidaire bi juróom-ñeenti téeméer (4 500 FCFA) la ci at mi ngir nga mën a fayal mituwèl nit bu néew doole ci Sénégal.",
         replyLang: 'wo'
       };
     }
@@ -1760,7 +1760,7 @@ async function resolveChatbotReply({ message, lang, history, isVoiceInput, whisp
     // 12. Tarifs / Cotisations / Prix
     if (/(cotisation|cotizasyon|tarif|prix|ñata|ñaata|nyata|gnata|niata|combien|\bfay\b|\bfey\b|khaliss|xaalis|wave|orange\s*money|4\s*500|4500)/i.test(cleanW) && !/(adhes|adh[ée]r|inscri|\bbokk|\bbokke|\bbindu)/i.test(cleanW)) {
       return {
-        response: "Yomb na lool : formule individuelle bi diourome nieutt temerr (4 500 FCFA) la ci at mi (1 000 FCFA carte bi ak 3 500 FCFA cotisation bi). Ngir njaboot gi, 1 000 FCFA carte njiitu kër gi ak 3 500 FCFA ci nit ku nekk. Mën nga fay ci Wave walla Orange Money.",
+        response: "Yomb na lool : kenn ki juróom-ñeenti téeméer (4 500 FCFA) la ci at mi, maanaam ñaari téeméer ngir kàrt gi ak juróom-ñaari téeméer ci fay gi. Ngir njaboot gi, ñaari téeméer kàrt njiitu kër gi ak juróom-ñaari téeméer ci nit ku nekk. Mën nga fay ci Weew walla Oraas Moni.",
         replyLang: 'wo'
       };
     }
@@ -1808,7 +1808,7 @@ async function resolveChatbotReply({ message, lang, history, isVoiceInput, whisp
   if ((process.env.GEMINI_API_KEY || process.env.GROQ_API_KEY) && process.env.NODE_ENV !== 'test') {
     const baseOfficialFacts = `CONNAISSANCES OFFICIELLES SENMUTUELLES (UNAMUSC SÉNÉGAL) :
 - Langues autorisées : UNIQUEMENT le Wolof et le Français. Tu ne parles JAMAIS anglais ni aucune autre langue.
-- Tarifs & Adhésion : Formule Individuelle 4 500 FCFA/an (en wolof : "diourome nieutt temerr" ci at mi — soit 1 000 FCFA / ñaari téeméer pour la carte + 3 500 FCFA / juróom-ñaari téeméer de cotisation). Formule Familiale : 1 000 FCFA carte du chef de ménage + 3 500 FCFA/an par membre (ex: 1 parent + 3 enfants = 1 000 + 4 x 3 500 = 15 000 FCFA/an). CSU Élèves & Daaras : 1 000 FCFA/an. Réactivation carte suspendue : 10 500 FCFA. Paiement par Wave ou Orange Money. Inscription dans Services en ligne > Nouvelle adhésion.
+- Tarifs & Adhésion : Formule Individuelle 4 500 FCFA/an (en wolof : "juróom-ñeenti téeméer" ci at mi — soit 1 000 FCFA / ñaari téeméer pour la carte + 3 500 FCFA / juróom-ñaari téeméer de cotisation). Formule Familiale : 1 000 FCFA carte du chef de ménage + 3 500 FCFA/an par membre (ex: 1 parent + 3 enfants = 1 000 + 4 x 3 500 = 15 000 FCFA/an). CSU Élèves & Daaras : 1 000 FCFA/an. Réactivation carte suspendue : 10 500 FCFA. Paiement par Wave ou Orange Money. Inscription dans Services en ligne > Nouvelle adhésion.
 - Période d'observation : 30 jours après le premier paiement de cotisation avant activation complète des droits.
 - Femmes enceintes ("jigéen bu ëmb") & Maternité : Consultations prénatales (CPN 1 à 4), accouchement, kit d'accouchement, fer/acide folique et vaccins PEV du nourrisson sont 100% GRATUITS (0 FCFA) une fois assurée. Si elle n'est pas encore inscrite, elle adhère à 4 500 FCFA/an puis la maternité est gratuite.
 - Enfants mineurs (< 18 ans) : Rattachés directement à la carte du chef de ménage (affichés au verso et au scan du QR code) avec prise en charge pédiatrique.
@@ -1822,12 +1822,12 @@ async function resolveChatbotReply({ message, lang, history, isVoiceInput, whisp
 - Date/heure actuelle à Dakar : ${temporal.dakarDateStr}, ${temporal.dakarTimeStr}.`;
 
     const wolofStyleExamples = `EXEMPLES DE BON WOLOF DE DAKAR (style naturel, chaleureux et grammaticalement juste, sans tirets longs) :
-- "Nanga def Zahara ?" -> "Màngi fi rekk alxandulillaah ! Man la Zahara ci SenMutuelles. Lan laa la mënee dimbali tey ci sa couverture maladie ?"
-- "Ñaata la cotisation bi ?" -> "Cotisation bi diourome nieutt temerr la ci at mi (4 500 FCFA), mën nga ko fay ci Wave walla Orange Money. Booy bokk, demal ci Services en ligne ngir bindu ci ñaari simili."
-- "Lan moy CMU walla CSU ak IPM ?" -> "CSU walla CMU mooy mutuelle de santé bu ñépp mën a bokk ci Sénégal ci diourome nieutt temerr ci at mi (4 500 FCFA), te IPM mooy bu liggéeykatu entreprises yi."
-- "Jigéen bu ëmb ndax dafay fay ?" -> "Déedéet, soo bokkee ci mutuelle bi, sa suivi grossesse ak sa wësin 100 % gratuit la ci UNAMUSC. CPN yi, kit d'accouchement bi ak vaccins xale bi yépp 0 FCFA lañu."
-- "Sama doom dafa feebar, fan laa ko mën a yóbbu ?" -> "Yàlla na ko Yàlla wéral ! Mën nga ko yóbbu ci Hôpital Principal, Fann, Le Dantec walla Abass Ndao, mutuelle bi day fay 80 % ba 100 % ci lettre de garantie."
-- "Sama carte dafa réer walla fatte naa sama code" -> "Amul benn jafe-jafe. Jokkool ak agent MSD bu sa mutuelle ngir mu jox la code temporaire 24 h walla rééditer sa carte QR ci saa si."`;
+- "Nanga def Zahara ?" -> "Màngi fi rekk alxandulillaah ! Man la Zahara ci SenMutuelles. Lan laa la mënee dimbali tey ci sa wér-gi-yaram ?"
+- "Ñaata la cotisation bi ?" -> "Cotisation bi juróom-ñeenti téeméer la ci at mi (4 500 FCFA), mën nga ko fay ci Wave walla Orange Money. Booy bokk, binduwal ci ñaari simili."
+- "Lan moy CMU walla CSU ak IPM ?" -> "CSU walla CMU mooy mituwèl bu ubbiku ci ñépp ci Sénégal ci juróom-ñeenti téeméer (4 500 FCFA) ci at mi, te IPM mooy bu liggéeykatu entreprises yi."
+- "Jigéen bu ëmb ndax dafay fay ?" -> "Déedéet, soo bokkee ci mutuelle bi, sa seetlu grossesse ak sa wësin lépp dara la ci UNAMUSC, doo fay dara. CPN yi ak ñakk xale bi yépp 0 FCFA lañu."
+- "Sama doom dafa feebar, fan laa ko mën a yóbbu ?" -> "Yàlla na ko Yàlla wéral ! Mën nga ko yóbbu ci Hôpital Principal, Fann, Le Dantec walla Abass Ndao ak sa kayitu fajukaay, mutuelle bi day fay 80 % ba 100 %."
+- "Sama carte dafa réer walla fatte naa sama code" -> "Amul benn jafe-jafe. Jokkool ak agent MSD bu sa mutuelle ngir mu jox la code temporaire 24 h walla mu génneel la sa kàrtu QR bu bees ci saa si."`;
 
     const conversationalSystemPrompt = speaksWolof
       ? `Tu es Zahara, conseillère santé humaine, chaleureuse et très compétente de SenMutuelles (UNAMUSC Sénégal).
@@ -1836,8 +1836,8 @@ L'utilisateur te parle en WOLOF (ou en Wolof urbain de Dakar mêlé de mots fran
 ${baseOfficialFacts}
 ${wolofStyleExamples}
 REPÈRES DE WOLOF NATUREL DE DAKAR :
-- En wolof monétaire, 4 500 FCFA se dit toujours "diourome nieutt temerr" (900 dërëm = 4 500 FCFA).
-- Utilise des tournures vraies et fluides : "yomb na lool" (c'est très simple), "doo fay dara" (tu ne paies rien), "genn-wàll bi" (la moitié, 50 %), "ci saa si" (immédiatement), "njaboot gi" (la famille), "njiitu kër gi" (le chef de ménage), "wér-gi-yaram" (la santé), "garab yi" (les médicaments), "wësin" (accoucher), "Yàlla na la Yàlla wéral" (que Dieu te guérisse).
+- En wolof monétaire sénégalais, 4 500 FCFA = "juróom-ñeenti téeméer", 1 000 FCFA = "ñaari téeméer", 3 500 FCFA = "juróom-ñaari téeméer".
+- Utilise des tournures vraies et fluides : "yomb na lool" (c'est très simple), "doo fay dara" (tu ne paies rien), "genn-wàll bi" (la moitié, 50 %), "ci saa si" (immédiatement), "njaboot gi" (la famille), "njiitu kër gi" (le chef de ménage), "wér-gi-yaram" (la santé), "garab yi" (les médicaments), "kayitu garab" (ordonnance / bon pharmacie), "kayitu fajukaay" (lettre de garantie), "opitaal" (hôpital), "farmasi" (pharmacie), "wësin" (accoucher), "Yàlla na la Yàlla wéral" (que Dieu te guérisse). Évite les longues phrases en français au milieu du Wolof.
 - Ne fais JAMAIS de traduction mot-à-mot artificielle du français.
 RÈGLES STRICTES :
 1. Comprends précisément la question réelle de l'utilisateur et l'historique de conversation.
@@ -1850,7 +1850,7 @@ RÈGLES STRICTES :
 1. Lis attentivement la question exacte de l'utilisateur et l'historique de conversation, et réponds-y DIRECTEMENT, précisément et différemment à chaque tour.
 2. Si l'utilisateur pose une question générale de santé (ex. paludisme, diabète, tension, fièvre, grossesse, pédiatrie), donne un conseil médical clair, rassurant et pratique, puis indique comment SenMutuelles peut l'accompagner.
 3. Réponds en 2 phrases courtes et naturelles (25 à 45 mots), comme une vraie conseillère au téléphone : chaleur humaine, JAMAIS de répétition mécanique, zéro markdown (*, #, tirets), zéro JSON, zéro emoji.
-4. Si l'utilisateur écrit en Wolof dans ce tour, réponds-lui en vrai Wolof de Dakar naturel (en disant "diourome nieutt temerr" pour 4 500 FCFA). Ne réponds JAMAIS en anglais.`;
+4. Si l'utilisateur écrit en Wolof dans ce tour, réponds-lui en vrai Wolof de Dakar naturel (en disant "juróom-ñeenti téeméer" pour 4 500 FCFA). Ne réponds JAMAIS en anglais.`;
 
     const groqUserContent = hasDualAsr
       ? `Transcription vocale (Whisper) : "${whisperText}"\nTranscription Wolof (HuBERT) : "${hubertText}"`
@@ -1870,42 +1870,49 @@ RÈGLES STRICTES :
     const buildGeminiUrl = (model, key) =>
       `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(String(key || '').trim())}`;
 
-    // 1. Google Gemini 3.5 Flash Lite (excellent en Wolof + Français)
+    // 1. Google Gemini 2.5 Flash / Flash Lite (excellent en Wolof + Français)
     if (process.env.GEMINI_API_KEY) {
-      try {
-        const gStarted = Date.now();
-        const geminiModel = process.env.GEMINI_CHAT_MODEL || 'gemini-3.5-flash-lite';
-        const geminiHistory = (history || []).slice(-8).map(h => ({
-          role: h.sender === 'user' ? 'user' : 'model',
-          parts: [{ text: h.text || '' }]
-        }));
-        const gemRes = await fetch(buildGeminiUrl(geminiModel, process.env.GEMINI_API_KEY), {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            systemInstruction: { parts: [{ text: conversationalSystemPrompt }] },
-            contents: [...geminiHistory, { role: 'user', parts: [{ text: groqUserContent }] }],
-            generationConfig: {
-              temperature: 0.45,
-              maxOutputTokens: 700
+      const geminiModels = [
+        process.env.GEMINI_CHAT_MODEL,
+        'gemini-2.5-flash',
+        'gemini-2.5-flash-lite'
+      ].filter(Boolean);
+      const geminiHistory = (history || []).slice(-8).map(h => ({
+        role: h.sender === 'user' ? 'user' : 'model',
+        parts: [{ text: h.text || '' }]
+      }));
+      for (const geminiModel of geminiModels) {
+        try {
+          const gStarted = Date.now();
+          const gemRes = await fetch(buildGeminiUrl(geminiModel, process.env.GEMINI_API_KEY), {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              systemInstruction: { parts: [{ text: conversationalSystemPrompt }] },
+              contents: [...geminiHistory, { role: 'user', parts: [{ text: groqUserContent }] }],
+              generationConfig: {
+                temperature: 0.45,
+                maxOutputTokens: 700
+              }
+            }),
+            signal: AbortSignal.timeout(8500)
+          });
+          if (gemRes.ok) {
+            const gData = await gemRes.json();
+            const rawText = cleanLlmText(gData.candidates?.[0]?.content?.parts?.[0]?.text);
+            if (rawText && rawText.length >= 6) {
+              const replyLang = detectTurnLanguage(rawText, targetLang);
+              console.log(`[Chatbot Gemini ${geminiModel}] ${Date.now() - gStarted}ms (replyLang=${replyLang})`);
+              return { response: rawText, replyLang };
             }
-          }),
-          signal: AbortSignal.timeout(8500)
-        });
-        if (gemRes.ok) {
-          const gData = await gemRes.json();
-          const rawText = cleanLlmText(gData.candidates?.[0]?.content?.parts?.[0]?.text);
-          if (rawText && rawText.length >= 6) {
-            const replyLang = detectTurnLanguage(rawText, targetLang);
-            console.log(`[Chatbot Gemini ${geminiModel}] ${Date.now() - gStarted}ms (replyLang=${replyLang})`);
-            return { response: rawText, replyLang };
+          } else {
+            const gErr = await gemRes.text().catch(() => '');
+            console.warn(`[Chatbot Gemini ${geminiModel}] HTTP ${gemRes.status} (${gErr.slice(0, 140)})`);
+            if (gemRes.status === 401 || gemRes.status === 403) break;
           }
-        } else {
-          const gErr = await gemRes.text().catch(() => '');
-          console.warn(`[Chatbot Gemini] HTTP ${gemRes.status} (${gErr.slice(0, 160)}) -> bascule Groq`);
+        } catch (gemErr) {
+          console.warn(`[Chatbot Gemini ${geminiModel}] Repli :`, gemErr.message);
         }
-      } catch (gemErr) {
-        console.warn('[Chatbot Gemini] Repli Groq :', gemErr.message);
       }
     }
 
@@ -2000,44 +2007,50 @@ app.post('/api/chatbot/voice', async (req, res) => {
 
     // ── VOIE ROYALE AUDIO NATIF WOLOF / FR : Gemini 2.5 Flash écoute directement l'audio (sans Whisper !) ──
     if (process.env.GEMINI_API_KEY && process.env.NODE_ENV !== 'test') {
-      try {
-        const geminiModel = process.env.GEMINI_CHAT_MODEL || 'gemini-3.5-flash-lite';
-        const temporal = getDakarTemporalContext(lang === 'wo' ? 'wo' : 'fr');
-        const historyBlock = (history || []).slice(-6).map(h => `${h.sender === 'user' ? 'Utilisateur' : 'Zahara'}: ${h.text}`).join('\n');
-        const audioPrompt = `Tu es Zahara, conseillère santé humaine et chaleureuse de SenMutuelles (UNAMUSC Dakar, Sénégal).
+      const geminiAudioModels = [
+        process.env.GEMINI_CHAT_MODEL,
+        'gemini-2.5-flash',
+        'gemini-2.5-flash-lite'
+      ].filter(Boolean);
+      const temporal = getDakarTemporalContext(lang === 'wo' ? 'wo' : 'fr');
+      const historyBlock = (history || []).slice(-6).map(h => `${h.sender === 'user' ? 'Utilisateur' : 'Zahara'}: ${h.text}`).join('\n');
+      const audioPrompt = `Tu es Zahara, conseillère santé humaine et chaleureuse de SenMutuelles (UNAMUSC Dakar, Sénégal).
 Tu parles UNIQUEMENT Wolof de Dakar et Français (JAMAIS d'anglais).
 Écoute attentivement cet enregistrement vocal : l'utilisateur parle soit en Wolof de Dakar, soit en Français.
-Faits officiels : Formule Individuelle 4 500 FCFA/an (en wolof : "diourome nieutt temerr" ci at mi — 1 000 FCFA carte + 3 500 FCFA cotisation), Familiale 1 000 + 3 500/membre, Wave/Orange Money, hôpitaux agréés 80-100% (Principal, Fann, Le Dantec, Abass Ndao, Dalal Jamm), pharmacie 50% génériques sur ordonnance 48h, maternité 100% gratuite, télémédecine vidéo HD, élèves/daaras 1 000 FCFA/an, réactivation 10 500 FCFA. Date Dakar : ${temporal.dakarDateStr}, ${temporal.dakarTimeStr}.
+Faits officiels : Formule Individuelle 4 500 FCFA/an (en wolof : "juróom-ñeenti téeméer" ci at mi — 1 000 FCFA / ñaari téeméer carte + 3 500 FCFA / juróom-ñaari téeméer cotisation), Familiale 1 000 + 3 500/membre, Wave/Orange Money, hôpitaux agréés 80-100% (Principal, Fann, Le Dantec, Abass Ndao, Dalal Jamm), pharmacie 50% génériques sur ordonnance 48h, maternité 100% gratuite, télémédecine vidéo HD, élèves/daaras 1 000 FCFA/an, réactivation 10 500 FCFA. Date Dakar : ${temporal.dakarDateStr}, ${temporal.dakarTimeStr}.
 ${historyBlock ? `Historique récent :\n${historyBlock}\n` : ''}
 Réponds STRICTEMENT en JSON valide (sans bloc markdown) avec 3 champs :
-{"transcript":"ce que l'utilisateur a dit exactement","replyLang":"wo|fr","response":"ta réponse directe, complète, naturelle et chaleureuse en 2 à 3 phrases fluides (30 à 48 mots, jamais trop courte ni abrupte — en vrai Wolof de Dakar en disant diourome nieutt temerr pour 4 500 FCFA si l'utilisateur parle Wolof, en Français s'il parle Français, JAMAIS en anglais), sans répéter l'historique, sans emoji"}
+{"transcript":"ce que l'utilisateur a dit exactement","replyLang":"wo|fr","response":"ta réponse directe, complète, naturelle et chaleureuse en 2 à 3 phrases fluides (30 à 48 mots, jamais trop courte ni abrupte — en vrai Wolof de Dakar avec juróom-ñeenti téeméer pour 4 500 FCFA et vocabulaire Wolof wér-gi-yaram/opitaal/farmasi/garab/wësin si l'utilisateur parle Wolof, en Français s'il parle Français, JAMAIS en anglais), sans répéter l'historique, sans emoji"}
 Si l'audio est vide, inaudible ou juste du bruit ambiant, renvoie {"silentRetry":true}.`;
 
-        const gemAudioUrl = `https://generativelanguage.googleapis.com/v1beta/models/${geminiModel}:generateContent?key=${encodeURIComponent(String(process.env.GEMINI_API_KEY || '').trim())}`;
-        const gemRes = await fetch(gemAudioUrl, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            contents: [{
-              role: 'user',
-              parts: [
-                { text: audioPrompt },
-                { inline_data: { mime_type: safeMime, data: audioBase64 } }
-              ]
-            }],
-            generationConfig: {
-              temperature: 0.35,
-              maxOutputTokens: 450,
-              responseMimeType: 'application/json'
-            }
-          }),
-          signal: AbortSignal.timeout(12000)
-        });
-        if (!gemRes.ok) {
-          const gemErrBody = await gemRes.text().catch(() => '');
-          console.warn(`[Gemini Native Audio] HTTP ${gemRes.status} : ${gemErrBody.slice(0, 180)}`);
-        }
-        if (gemRes.ok) {
+      for (const geminiModel of geminiAudioModels) {
+        try {
+          const gemAudioUrl = `https://generativelanguage.googleapis.com/v1beta/models/${geminiModel}:generateContent?key=${encodeURIComponent(String(process.env.GEMINI_API_KEY || '').trim())}`;
+          const gemRes = await fetch(gemAudioUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              contents: [{
+                role: 'user',
+                parts: [
+                  { text: audioPrompt },
+                  { inline_data: { mime_type: safeMime, data: audioBase64 } }
+                ]
+              }],
+              generationConfig: {
+                temperature: 0.35,
+                maxOutputTokens: 450,
+                responseMimeType: 'application/json'
+              }
+            }),
+            signal: AbortSignal.timeout(12000)
+          });
+          if (!gemRes.ok) {
+            const gemErrBody = await gemRes.text().catch(() => '');
+            console.warn(`[Gemini Native Audio ${geminiModel}] HTTP ${gemRes.status} : ${gemErrBody.slice(0, 140)}`);
+            if (gemRes.status === 401 || gemRes.status === 403) break;
+            continue;
+          }
           const gData = await gemRes.json();
           const rawJson = (gData.candidates?.[0]?.content?.parts?.[0]?.text || '').trim();
           const parsed = JSON.parse(rawJson.replace(/^```json\s*|\s*```$/gi, ''));
@@ -2046,7 +2059,7 @@ Si l'audio est vide, inaudible ou juste du bruit ambiant, renvoie {"silentRetry"
           }
           if (parsed.response && parsed.response.trim().length >= 5) {
             const replyLang = detectTurnLanguage(parsed.response, parsed.replyLang || lang);
-            console.log(`[Gemini Native Audio] (${Date.now() - t0}ms) lang=${replyLang} | "${(parsed.transcript || '').slice(0, 60)}"`);
+            console.log(`[Gemini Native Audio ${geminiModel}] (${Date.now() - t0}ms) lang=${replyLang} | "${(parsed.transcript || '').slice(0, 60)}"`);
             return res.json({
               transcript: parsed.transcript || '',
               decodedText: parsed.transcript || '',
@@ -2054,9 +2067,9 @@ Si l'audio est vide, inaudible ou juste du bruit ambiant, renvoie {"silentRetry"
               response: parsed.response.trim()
             });
           }
+        } catch (gemAudioErr) {
+          console.warn(`[Gemini Native Audio ${geminiModel}] Bascule :`, gemAudioErr.message);
         }
-      } catch (gemAudioErr) {
-        console.warn('[Gemini Native Audio] Bascule Whisper :', gemAudioErr.message);
       }
     }
 
@@ -2190,9 +2203,9 @@ function resolveLocalExpertReply(userMessageToProcess, lang, history = []) {
     } else if (/(ayant|enfant|mineur|xale|khale|doom|dom|njaboot|diabot|famille)/i.test(msg)) {
       reply = "Say xale yu amagul 18 at dañuy rattaché direct ci sa carte CSU. Boo scanner sa QR code, seen tur ak seen droits pédiatrie dañuy feeñ ci saa si.";
     } else if (/(fay|fey|cotisation|tarif|prix|ñata|ñaata|niata|gnata|nyata|combien|xaalis|khaliss|wave|orange\s*money|4\s*500|4500)/i.test(msg)) {
-      reply = "Yomb na lool : formule individuelle bi diourome nieutt temerr (4 500 FCFA) la ci at mi (1 000 FCFA carte bi ak 3 500 FCFA cotisation bi). Formule familiale bi 1 000 FCFA carte njiitu kër gi ak 3 500 FCFA ci nit ku nekk. Mën nga fay ci Wave walla Orange Money.";
+      reply = "Yomb na lool : kenn ki juróom-ñeenti téeméer (4 500 FCFA) la ci at mi (ñaari téeméer kàrt gi ak juróom-ñaari téeméer ci fay gi). Njaboot gi ñaari téeméer kàrt njiitu kër gi ak juróom-ñaari téeméer ci nit ku nekk. Mën nga fay ci Weew walla Oraas Moni.";
     } else if (/(parrain|dimbali|dimbale|d[ée]muni|solidaire)/i.test(msg)) {
-      reply = "Parrainage solidaire bi diourome nieutt temerr (4 500 FCFA) la ci at mi ngir nga mën a fayal mutuelle de santé nit bu néew doole ci Sénégal.";
+      reply = "Parrainage solidaire bi juróom-ñeenti téeméer (4 500 FCFA) la ci at mi ngir nga mën a fayal mituwèl nit bu néew doole ci Sénégal.";
     } else if (/(él[èe]ve|eleve|daara|talib[ée]|ecole|[ée]cole|ndongo)/i.test(msg)) {
       reply = "CSU élèves ak daaras 1 000 FCFA rekk la ci at mi ngir ndongo bu nekk am couverture maladie bu mat.";
     } else if (/(suspend|bloqu|d[ée]bloqu|r[ée]gularis|10\s*500|10500)/i.test(msg)) {
@@ -2354,7 +2367,7 @@ async function handleTtsRequest(req, res) {
       const wolofTtsBase = process.env.WOLOF_TTS_URL || process.env.TTS_SERVER_URL || 'http://wolof-tts:5005';
       for (let attempt = 1; attempt <= 2; attempt += 1) {
         try {
-          const ttsRes = await fetch(`${wolofTtsBase.replace(/\/$/, '')}/tts?text=${encodeURIComponent(cleanText)}`, {
+          const ttsRes = await fetch(`${wolofTtsBase.replace(/\/$/, '')}/tts?text=${encodeURIComponent(cleanText)}&lang=wo`, {
             signal: AbortSignal.timeout(22000)
           });
           if (ttsRes.ok) {
