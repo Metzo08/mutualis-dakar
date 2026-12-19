@@ -1870,13 +1870,13 @@ RÈGLES STRICTES :
     const buildGeminiUrl = (model, key) =>
       `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(String(key || '').trim())}`;
 
-    // 1. Google Gemini 2.5 Flash / Flash Lite (excellent en Wolof + Français)
+    // 1. Google Gemini 3.1 / 3.5 Flash Lite (excellent en Wolof + Français)
     if (process.env.GEMINI_API_KEY) {
-      const geminiModels = [
+      const geminiModels = [...new Set([
         process.env.GEMINI_CHAT_MODEL,
-        'gemini-2.5-flash',
-        'gemini-2.5-flash-lite'
-      ].filter(Boolean);
+        'gemini-3.1-flash-lite',
+        'gemini-3.5-flash-lite'
+      ].filter(Boolean))];
       const geminiHistory = (history || []).slice(-8).map(h => ({
         role: h.sender === 'user' ? 'user' : 'model',
         parts: [{ text: h.text || '' }]
@@ -2005,22 +2005,32 @@ app.post('/api/chatbot/voice', async (req, res) => {
     const t0 = Date.now();
     const safeMime = String(mimeType || 'audio/wav').split(';')[0].trim();
 
-    // ── VOIE ROYALE AUDIO NATIF WOLOF / FR : Gemini 2.5 Flash écoute directement l'audio (sans Whisper !) ──
+    // ── VOIE ROYALE AUDIO NATIF WOLOF / FR : Gemini 3.1 / 3.5 Flash Lite écoute directement l'audio (sans Whisper !) ──
     if (process.env.GEMINI_API_KEY && process.env.NODE_ENV !== 'test') {
-      const geminiAudioModels = [
+      const geminiAudioModels = [...new Set([
         process.env.GEMINI_CHAT_MODEL,
-        'gemini-2.5-flash',
-        'gemini-2.5-flash-lite'
-      ].filter(Boolean);
+        'gemini-3.1-flash-lite',
+        'gemini-3.5-flash-lite'
+      ].filter(Boolean))];
       const temporal = getDakarTemporalContext(lang === 'wo' ? 'wo' : 'fr');
       const historyBlock = (history || []).slice(-6).map(h => `${h.sender === 'user' ? 'Utilisateur' : 'Zahara'}: ${h.text}`).join('\n');
-      const audioPrompt = `Tu es Zahara, conseillère santé humaine et chaleureuse de SenMutuelles (UNAMUSC Dakar, Sénégal).
-Tu parles UNIQUEMENT Wolof de Dakar et Français (JAMAIS d'anglais).
-Écoute attentivement cet enregistrement vocal : l'utilisateur parle soit en Wolof de Dakar, soit en Français.
-Faits officiels : Formule Individuelle 4 500 FCFA/an (en wolof : "juróom-ñeenti téeméer" ci at mi — 1 000 FCFA / ñaari téeméer carte + 3 500 FCFA / juróom-ñaari téeméer cotisation), Familiale 1 000 + 3 500/membre, Wave/Orange Money, hôpitaux agréés 80-100% (Principal, Fann, Le Dantec, Abass Ndao, Dalal Jamm), pharmacie 50% génériques sur ordonnance 48h, maternité 100% gratuite, télémédecine vidéo HD, élèves/daaras 1 000 FCFA/an, réactivation 10 500 FCFA. Date Dakar : ${temporal.dakarDateStr}, ${temporal.dakarTimeStr}.
+      const audioPrompt = `Tu es Zahara (prononcé Saara), conseillère santé sénégalaise humaine et chaleureuse de SenMutuelles (UNAMUSC Dakar, Sénégal).
+Tu parles UNIQUEMENT Wolof urbain de Dakar et Français (JAMAIS d'anglais).
+Écoute attentivement cet enregistrement vocal : l'utilisateur peut parler vite en Wolof urbain de Dakar mélangé avec du Français (code-switching).
+Transcris EXACTEMENT ce qu'il a dit sans inventer de mots français à la place du Wolof.
+Si tu réponds en Wolof : utilise un vrai Wolof parlé de Dakar naturel et respectueux, N'INVENTE JAMAIS de faux mots wolof (ex. ne confonds pas "jàngal" = enseigner/lire avec "jokkool" = contacter ou "jërëjëf" = merci).
+Faits officiels et montants exacts en Wolof de Dakar :
+- Formule Individuelle : 4 500 FCFA/an = "juróom-ñeenti téeméer ci at mi" (1 000 FCFA = "ñaari téeméer" pour la carte + 3 500 FCFA = "juróom-ñaari téeméer" pour la cotisation).
+- Formule Familiale : 1 000 FCFA ("ñaari téeméer") la carte chef de famille + 3 500 FCFA ("juróom-ñaari téeméer") par membre.
+- Paiement : Wave ou Orange Money.
+- Hôpitaux agréés 80% à 100% : Principal, Fann, Le Dantec, Abass Ndao, Dalal Jamm.
+- Pharmacie : 50% ("genn-wàll bi") sur médicaments génériques essentiels sur ordonnance (bon valable 48 h).
+- Maternité : 100% gratuite ("téeméer ci téeméer gratuit").
+- Télémédecine vidéo HD, élèves/daaras 1 000 FCFA/an ("ñaari téeméer"), réactivation carte suspendue 10 500 FCFA ("ñaari junni ak téeméer ci dërëm").
+- Date Dakar : ${temporal.dakarDateStr}, ${temporal.dakarTimeStr}.
 ${historyBlock ? `Historique récent :\n${historyBlock}\n` : ''}
 Réponds STRICTEMENT en JSON valide (sans bloc markdown) avec 3 champs :
-{"transcript":"ce que l'utilisateur a dit exactement","replyLang":"wo|fr","response":"ta réponse directe, complète, naturelle et chaleureuse en 2 à 3 phrases fluides (30 à 48 mots, jamais trop courte ni abrupte — en vrai Wolof de Dakar avec juróom-ñeenti téeméer pour 4 500 FCFA et vocabulaire Wolof wér-gi-yaram/opitaal/farmasi/garab/wësin si l'utilisateur parle Wolof, en Français s'il parle Français, JAMAIS en anglais), sans répéter l'historique, sans emoji"}
+{"transcript":"ce que l'utilisateur a dit exactement","replyLang":"wo|fr","response":"ta réponse directe, claire, naturelle et chaleureuse en 2 phrases fluides (25 à 42 mots, vrai Wolof urbain de Dakar si l'utilisateur parle Wolof, Français naturel s'il parle Français, JAMAIS d'anglais, zéro markdown, zéro emoji)"}
 Si l'audio est vide, inaudible ou juste du bruit ambiant, renvoie {"silentRetry":true}.`;
 
       for (const geminiModel of geminiAudioModels) {
@@ -2038,7 +2048,7 @@ Si l'audio est vide, inaudible ou juste du bruit ambiant, renvoie {"silentRetry"
                 ]
               }],
               generationConfig: {
-                temperature: 0.35,
+                temperature: 0.25,
                 maxOutputTokens: 450,
                 responseMimeType: 'application/json'
               }
@@ -2080,10 +2090,10 @@ Si l'audio est vide, inaudible ou juste du bruit ambiant, renvoie {"silentRetry"
     form.append('model', lang === 'fr' ? 'whisper-large-v3-turbo' : 'whisper-large-v3');
     if (lang === 'en') {
       form.append('language', 'en');
-    } else {
-      // Forcer l'alphabet latin (fr) pour empêcher Whisper de transcrire le Wolof en arabe !
+    } else if (lang === 'fr') {
       form.append('language', 'fr');
     }
+    // En mode 'wo' ou 'auto' : NE PAS forcer 'fr', laisser Whisper détecter la langue librement.
     // IMPORTANT : ne PAS injecter un long prompt bourré de mots-clés (tarifs, 4500 FCFA...)
     // sinon Whisper l'hallucine et le répète en boucle sur les audios courts ou en Wolof !
 
@@ -2313,6 +2323,186 @@ function detectStrictTtsLang(cleanText, requestedLang = 'fr') {
   return isWolofText(cleanText) ? 'wo' : 'fr';
 }
 
+const OOLEL_SPACE_BASE = 'https://soynade-research-oolel-voices-demo.hf.space';
+const OOLEL_SAMPLE_PATH = path.join(__dirname, 'data', 'female_wolof_sample.wav');
+let oolelUploadedPromptPath = null;
+let oolelQuotaCooldownUntil = 0;
+
+function prepareTextForOolel(text) {
+  return String(text || '')
+    .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, '')
+    .replace(/[*#_`~]+/g, '')
+    .replace(/\b10[\s\u00a0\u202f]?500\s*(?:FCFA|F\s*CFA|francs?(?:\s*cfa)?)/gi, 'ñaari junni ak téeméer ci dërëm')
+    .replace(/\b4[\s\u00a0\u202f]?500\s*(?:FCFA|F\s*CFA|francs?(?:\s*cfa)?)/gi, 'juróom-ñeenti téeméer')
+    .replace(/\b3[\s\u00a0\u202f]?500\s*(?:FCFA|F\s*CFA|francs?(?:\s*cfa)?)/gi, 'juróom-ñaari téeméer')
+    .replace(/\b1[\s\u00a0\u202f]?000\s*(?:FCFA|F\s*CFA|francs?(?:\s*cfa)?)/gi, 'ñaari téeméer')
+    .replace(/\b100\s*%/g, 'téeméer ci téeméer')
+    .replace(/\b80\s*%/g, 'juróom-ñett fukk ci téeméer')
+    .replace(/\b50\s*%/g, 'genn-wàll bi')
+    .replace(/\bZahara\b/gi, 'Saara')
+    .replace(/\bSenMutuelles\b/gi, 'Sen Mutuelles')
+    .replace(/\s*\([^)]*\)/g, (m) => m.length <= 28 ? m.replace(/[()]/g, ', ') : '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
+
+function buildOolelHeaders(extra = {}) {
+  const headers = { ...extra };
+  if (process.env.HUGGINGFACE_API_KEY) {
+    headers.Authorization = `Bearer ${String(process.env.HUGGINGFACE_API_KEY).trim()}`;
+  }
+  return headers;
+}
+
+async function getOolelVoicePromptRef(forceRefresh = false) {
+  if (!fs.existsSync(OOLEL_SAMPLE_PATH)) return null;
+  if (oolelUploadedPromptPath && !forceRefresh) {
+    return { path: oolelUploadedPromptPath, meta: { _type: 'gradio.FileData' } };
+  }
+  try {
+    const buf = fs.readFileSync(OOLEL_SAMPLE_PATH);
+    const upForm = new FormData();
+    upForm.append('files', new Blob([buf], { type: 'audio/wav' }), 'female_wolof_sample.wav');
+    const upRes = await fetch(`${OOLEL_SPACE_BASE}/gradio_api/upload`, {
+      method: 'POST',
+      headers: buildOolelHeaders(),
+      body: upForm,
+      signal: AbortSignal.timeout(10000)
+    });
+    if (!upRes.ok) {
+      const errTxt = await upRes.text().catch(() => '');
+      console.warn(`[Oolel Upload] HTTP ${upRes.status}: ${errTxt.slice(0, 120)}`);
+      return null;
+    }
+    const uploaded = await upRes.json();
+    const remotePath = Array.isArray(uploaded) ? uploaded[0] : null;
+    if (typeof remotePath === 'string' && remotePath.length > 0) {
+      oolelUploadedPromptPath = remotePath;
+      console.log(`[Oolel Upload] Voix féminine Dakar prête: ${remotePath}`);
+      return { path: remotePath, meta: { _type: 'gradio.FileData' } };
+    }
+  } catch (err) {
+    console.warn('[Oolel Upload] Échec:', err.message);
+  }
+  return null;
+}
+
+async function synthesizeOolelWolof(cleanText, retryWithoutPrompt = false) {
+  if (Date.now() < oolelQuotaCooldownUntil) {
+    const remSec = Math.ceil((oolelQuotaCooldownUntil - Date.now()) / 1000);
+    console.warn(`[Oolel-Voices] Cooldown ZeroGPU actif (${remSec}s restantes)`);
+    return null;
+  }
+  const oolelText = prepareTextForOolel(cleanText);
+  if (!oolelText) return null;
+
+  const started = Date.now();
+  const voicePromptRef = retryWithoutPrompt ? null : await getOolelVoicePromptRef(false);
+
+  const callRes = await fetch(`${OOLEL_SPACE_BASE}/gradio_api/call/generate_tts_audio`, {
+    method: 'POST',
+    headers: buildOolelHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({
+      data: [
+        oolelText,
+        voicePromptRef,
+        0.35, // exaggeration
+        0.25, // temperature
+        0,    // seed
+        0.5   // cfgw
+      ]
+    }),
+    signal: AbortSignal.timeout(12000)
+  });
+
+  if (!callRes.ok) {
+    const errTxt = await callRes.text().catch(() => '');
+    console.warn(`[Oolel-Voices] Call HTTP ${callRes.status}: ${errTxt.slice(0, 160)}`);
+    if (/quota|zerogpu|gpu limit|exceeded|too many requests/i.test(errTxt) || callRes.status === 429) {
+      oolelQuotaCooldownUntil = Date.now() + 120000;
+    }
+    if (voicePromptRef && !retryWithoutPrompt && (callRes.status === 400 || callRes.status === 404 || callRes.status === 500)) {
+      oolelUploadedPromptPath = null;
+      return synthesizeOolelWolof(cleanText, true);
+    }
+    return null;
+  }
+
+  const callData = await callRes.json();
+  if (!callData?.event_id) {
+    console.warn('[Oolel-Voices] event_id absent');
+    return null;
+  }
+
+  const streamRes = await fetch(`${OOLEL_SPACE_BASE}/gradio_api/call/generate_tts_audio/${callData.event_id}`, {
+    headers: buildOolelHeaders(),
+    signal: AbortSignal.timeout(22000)
+  });
+  if (!streamRes.ok) {
+    console.warn(`[Oolel-Voices] Stream HTTP ${streamRes.status}`);
+    return null;
+  }
+
+  const streamText = await streamRes.text();
+  if (/event:\s*error/i.test(streamText)) {
+    const errPreview = streamText.slice(0, 260).replace(/\s+/g, ' ');
+    console.warn(`[Oolel-Voices] Erreur SSE: ${errPreview}`);
+    if (/quota|zerogpu|gpu limit|exceeded/i.test(streamText)) {
+      oolelQuotaCooldownUntil = Date.now() + 120000;
+      return null;
+    }
+    if (voicePromptRef && !retryWithoutPrompt && /file|path|not found|prompt|audio/i.test(streamText)) {
+      oolelUploadedPromptPath = null;
+      return synthesizeOolelWolof(cleanText, true);
+    }
+    return null;
+  }
+
+  const completeMatch = streamText.match(/event:\s*complete\s*\r?\ndata:\s*(\[[^\r\n]+\])/i);
+  if (!completeMatch) {
+    console.warn('[Oolel-Voices] Réponse SSE incomplète');
+    return null;
+  }
+
+  let parsedPayload = null;
+  try {
+    parsedPayload = JSON.parse(completeMatch[1]);
+  } catch (e) {
+    console.warn('[Oolel-Voices] JSON SSE invalide:', e.message);
+    return null;
+  }
+
+  const firstItem = Array.isArray(parsedPayload) ? parsedPayload[0] : null;
+  let audioUrl = null;
+  if (firstItem && typeof firstItem === 'object') {
+    audioUrl = firstItem.url || (firstItem.path ? `${OOLEL_SPACE_BASE}/gradio_api/file=${firstItem.path}` : null);
+  } else if (typeof firstItem === 'string' && firstItem.startsWith('http')) {
+    audioUrl = firstItem;
+  }
+  if (!audioUrl) {
+    console.warn('[Oolel-Voices] URL audio absente');
+    return null;
+  }
+
+  const audioRes = await fetch(audioUrl, {
+    headers: buildOolelHeaders(),
+    signal: AbortSignal.timeout(15000)
+  });
+  if (!audioRes.ok) {
+    console.warn(`[Oolel-Voices] Download HTTP ${audioRes.status}`);
+    return null;
+  }
+
+  const audioBuf = Buffer.from(await audioRes.arrayBuffer());
+  if (audioBuf.length <= 1000) {
+    console.warn(`[Oolel-Voices] Audio trop court (${audioBuf.length}B)`);
+    return null;
+  }
+
+  console.log(`[Oolel-Voices Dakar] ${Date.now() - started}ms | ${audioBuf.length}B | prompt=${voicePromptRef ? 'female_dakar' : 'default'}`);
+  return audioBuf;
+}
+
 async function handleTtsRequest(req, res) {
   try {
     const text = req.query.text || req.body?.text;
@@ -2327,16 +2517,13 @@ async function handleTtsRequest(req, res) {
     const langKey = detectStrictTtsLang(cleanText, lang);
     const isEnglish = (langKey === 'en');
     const isWolof = (langKey === 'wo');
-    const { normalizeWolofForTTS } = require('./phonetics.js');
 
     // 0. Cache instantané ultra-rapide (0 à 15 ms) :
-    //    - En WOLOF : UNIQUEMENT WAV natif GalsenAI (JAMAIS de MP3 français en cache !)
+    //    - En WOLOF : UNIQUEMENT WAV Oolel-Voices Dakar (préfixe dédié oolel_wo_)
     //    - En FR/EN : MP3 Denise/Jenny
     const candidateKeys = [];
     if (isWolof) {
-      const normText = typeof normalizeWolofForTTS === 'function' ? normalizeWolofForTTS(cleanText) : cleanText;
-      candidateKeys.push(`wo_${cleanText.toLowerCase()}`);
-      candidateKeys.push(`wo_norm_${normText.toLowerCase()}`);
+      candidateKeys.push(`oolel_wo_${cleanText.toLowerCase()}`);
     } else if (isEnglish) {
       candidateKeys.push(`en-US-JennyNeural_${cleanText.toLowerCase()}`);
     } else {
@@ -2348,7 +2535,7 @@ async function handleTtsRequest(req, res) {
       const wavFile = path.join(ttsCacheDir, h + '.wav');
       if (fs.existsSync(wavFile) && fs.statSync(wavFile).size > 1000) {
         res.setHeader('Content-Type', 'audio/wav');
-        res.setHeader('X-TTS-Cache', isWolof ? 'HIT_WOLOF_WAV' : 'HIT_WAV');
+        res.setHeader('X-TTS-Cache', isWolof ? 'HIT_OOLEL_WOLOF_WAV' : 'HIT_WAV');
         return res.sendFile(wavFile);
       }
       if (!isWolof) {
@@ -2361,9 +2548,26 @@ async function handleTtsRequest(req, res) {
       }
     }
 
-    // 1. VOIE EXCLUSIVE WOLOF : Micro-service Wolof Natif (accent sénégalais GalsenAI Pocket-TTS 0.1B)
+    // 1. VOIE EXCLUSIVE WOLOF : Oolel-Voices Dakar (Soynade Research) en primaire, repli Pocket-TTS local
     //    RÈGLE ABSOLUE : la voix française (DeniseNeural) ne doit JAMAIS lire du Wolof !
     if (isWolof) {
+      try {
+        const oolelBuf = await synthesizeOolelWolof(cleanText);
+        if (oolelBuf && oolelBuf.length > 1000) {
+          try {
+            const h = crypto.createHash('md5').update(`oolel_wo_${cleanText.toLowerCase()}`).digest('hex');
+            fs.writeFileSync(path.join(ttsCacheDir, `${h}.wav`), oolelBuf);
+          } catch { /* ignore */ }
+          res.setHeader('Content-Type', 'audio/wav');
+          res.setHeader('Cache-Control', 'public, max-age=86400');
+          res.setHeader('X-TTS-Cache', 'OOLEL_VOICES_DAKAR');
+          return res.send(oolelBuf);
+        }
+      } catch (oolelErr) {
+        console.warn('[TTS Oolel-Voices] Bascule Pocket-TTS local :', oolelErr.message);
+      }
+
+      // Repli temporaire vers wolof-tts local (ne JAMAIS enregistrer sous oolel_wo_)
       const wolofTtsBase = process.env.WOLOF_TTS_URL || process.env.TTS_SERVER_URL || 'http://wolof-tts:5005';
       for (let attempt = 1; attempt <= 2; attempt += 1) {
         try {
@@ -2374,19 +2578,15 @@ async function handleTtsRequest(req, res) {
             const audioBuf = Buffer.from(await ttsRes.arrayBuffer());
             const cType = ttsRes.headers.get('content-type') || 'audio/wav';
             if (audioBuf.length > 500) {
-              try {
-                const h = crypto.createHash('md5').update(`wo_${cleanText.toLowerCase()}`).digest('hex');
-                fs.writeFileSync(path.join(ttsCacheDir, `${h}.wav`), audioBuf);
-              } catch { /* ignore */ }
               res.setHeader('Content-Type', cType);
-              res.setHeader('Cache-Control', 'public, max-age=86400');
-              res.setHeader('X-TTS-Cache', ttsRes.headers.get('x-tts-cache') || 'WOLOF_POCKET_TTS_GALSENAI');
+              res.setHeader('Cache-Control', 'public, max-age=300');
+              res.setHeader('X-TTS-Cache', ttsRes.headers.get('x-tts-cache') || 'FALLBACK_WOLOF_POCKET_TTS');
               return res.send(audioBuf);
             }
           }
           if (attempt === 1) await new Promise((r) => setTimeout(r, 400));
         } catch (ttsErr) {
-          console.warn(`[TTS Wolof Natif] Tentative ${attempt}/2 échouée :`, ttsErr.message);
+          console.warn(`[TTS Wolof Fallback] Tentative ${attempt}/2 échouée :`, ttsErr.message);
         }
       }
       return res.status(503).json({ error: 'Voix Wolof sénégalaise momentanément occupée, réessayez.' });
