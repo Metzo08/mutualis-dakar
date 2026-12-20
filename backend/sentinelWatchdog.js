@@ -13,19 +13,30 @@
 const fs = require('fs');
 const path = require('path');
 
+let IORedis = null;
+try {
+  IORedis = require('ioredis');
+} catch {
+  IORedis = null;
+}
+
 const AHMED_TALL_CONTACT = process.env.ALERT_WHATSAPP_TO || '+221776026783';
 const AHMED_TALL_DISPLAY = 'Ahmed Tall (77 602 67 83)';
 const ESCALATION_TIMEOUT_MS = Number(process.env.SENTINEL_ESCALATION_MS || 120000);
 const QUARANTINE_DURATION_MS = Number(process.env.SENTINEL_QUARANTINE_MS || 15 * 60 * 1000);
+const QUARANTINE_STRIKE2_MS = Number(process.env.SENTINEL_QUARANTINE_STRIKE2_MS || 60 * 60 * 1000);
+const QUARANTINE_STRIKE3_MS = Number(process.env.SENTINEL_QUARANTINE_STRIKE3_MS || 24 * 60 * 60 * 1000);
 const HEALTH_CHECK_INTERVAL_MS = Number(process.env.SENTINEL_CHECK_INTERVAL_MS || 60000);
 const INCIDENT_LOG_PATH = path.join(__dirname, 'data', 'sentinel-incidents.jsonl');
+const REDIS_QUARANTINE_PREFIX = 'sentinel:quarantine:';
+const REDIS_STRIKE_PREFIX = 'sentinel:strikes:';
 
 // Motifs d'attaques courants (SQLi, XSS, Traversal, scans CMS/secrets)
 const SUSPICIOUS_PATTERNS = [
   { type: 'SQL_INJECTION', regex: /(\bUNION\b\s+\bSELECT\b|\bOR\b\s+1\s*=\s*1|;\s*DROP\s+TABLE|--\s*$|\bSLEEP\s*\()/i },
   { type: 'XSS_PROBE', regex: /(<\s*script\b|javascript:|onerror\s*=|onload\s*=)/i },
   { type: 'PATH_TRAVERSAL', regex: /(\.\.[/\\]\.\.|\/etc\/passwd|\/proc\/self|win\.ini)/i },
-  { type: 'SENSITIVE_SCAN', regex: /(\/\.env|\/\.git\/|\/wp-login\.php|\/wp-admin|\/phpmyadmin|\/actuator\/env)/i },
+  { type: 'SENSITIVE_SCAN', regex: /(\/\.env|\/\.git\/|\/\.htaccess|\/wp-login\.php|\/wp-admin|\/xmlrpc\.php|\/phpmyadmin|\/boaform|\/cgi-bin\/|\/actuator\/env)/i },
 ];
 
 class PlatformSentinel {
@@ -42,6 +53,38 @@ class PlatformSentinel {
       checks: {},
     };
     this._timer = null;
+    this._redis = null;
+    this._redisReady = false;
+    this._initRedis();
+  }
+
+  _initRedis() {
+    const url = process.env.REDIS_URL;
+    if (!IORedis || !url) return;
+    try {
+      const client = new IORedis(url, {
+        maxRetriesPerRequest: 1,
+        connectTimeout: 2000,
+        enableReadyCheck: true,
+        lazyConnect: false,
+        retryStrategy(times) {
+          return Math.min(times * 1000, 15000);
+        },
+      });
+      client.on('ready', () => {
+        this._redisReady = true;
+      });
+      client.on('end', () => {
+        this._redisReady = false;
+      });
+      client.on('error', () => {
+        this._redisReady = false;
+      });
+      this._redis = client;
+    } catch {
+      this._redis = null;
+      this._redisReady = false;
+    }
   }
 
   _ensureLogDir() {
@@ -71,15 +114,79 @@ class PlatformSentinel {
     return entry;
   }
 
+  async isQuarantinedAsync(ip) {
+    const local = this.isQuarantined(ip);
+    if (local) return local;
+    if (!this._redis || !this._redisReady || !ip || ip === 'unknown' || this._isTrustedLoopback(ip)) {
+      return null;
+    }
+    try {
+      const raw = await Promise.race([
+        this._redis.get(`${REDIS_QUARANTINE_PREFIX}${ip}`),
+        new Promise((resolve) => setTimeout(() => resolve(null), 150)),
+      ]);
+      if (!raw) return null;
+      const entry = JSON.parse(raw);
+      if (entry && entry.until && Date.now() < entry.until) {
+        this.quarantinedIps.set(ip, entry);
+        return entry;
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  }
+
   quarantineIp(ip, reason, incidentId) {
     if (!ip || ip === 'unknown' || this._isTrustedLoopback(ip)) return false;
-    const until = Date.now() + QUARANTINE_DURATION_MS;
-    this.quarantinedIps.set(ip, { until, reason, incidentId, quarantinedAt: new Date().toISOString() });
+    const now = Date.now();
+    const prev = this.quarantinedIps.get(ip);
+    const localStrikes = (prev && prev.strikes ? prev.strikes : 0) + 1;
+    const durationMs = localStrikes >= 3
+      ? QUARANTINE_STRIKE3_MS
+      : localStrikes === 2
+        ? QUARANTINE_STRIKE2_MS
+        : QUARANTINE_DURATION_MS;
+    const entry = {
+      until: now + durationMs,
+      reason,
+      incidentId,
+      strikes: localStrikes,
+      instanceId: process.env.INSTANCE_ID || 'local',
+      quarantinedAt: new Date(now).toISOString(),
+    };
+    this.quarantinedIps.set(ip, entry);
+
+    if (this._redis && this._redisReady) {
+      const strikeKey = `${REDIS_STRIKE_PREFIX}${ip}`;
+      const qKey = `${REDIS_QUARANTINE_PREFIX}${ip}`;
+      this._redis.incr(strikeKey)
+        .then((strikes) => {
+          this._redis.expire(strikeKey, 24 * 3600).catch(() => {});
+          const escalatedMs = strikes >= 3
+            ? QUARANTINE_STRIKE3_MS
+            : strikes === 2
+              ? QUARANTINE_STRIKE2_MS
+              : QUARANTINE_DURATION_MS;
+          const sharedEntry = {
+            ...entry,
+            strikes,
+            until: Date.now() + escalatedMs,
+          };
+          this.quarantinedIps.set(ip, sharedEntry);
+          return this._redis.set(qKey, JSON.stringify(sharedEntry), 'PX', escalatedMs);
+        })
+        .catch(() => {});
+    }
     return true;
   }
 
   releaseIp(ip) {
-    return this.quarantinedIps.delete(ip);
+    const removed = this.quarantinedIps.delete(ip);
+    if (this._redis && this._redisReady && ip) {
+      this._redis.del(`${REDIS_QUARANTINE_PREFIX}${ip}`, `${REDIS_STRIKE_PREFIX}${ip}`).catch(() => {});
+    }
+    return removed;
   }
 
   /**
@@ -317,11 +424,11 @@ class PlatformSentinel {
    * Middleware Express : inspecte chaque requête sans ralentir le trafic légitime
    */
   middleware() {
-    return (req, res, next) => {
+    return async (req, res, next) => {
       const ip = this._getClientIp(req);
 
-      // 1. Si l'IP est en quarantaine ciblée, bloquer uniquement cette IP
-      const q = this.isQuarantined(ip);
+      // 1. Si l'IP est en quarantaine ciblée (locale ou partagée via Redis sur toutes les instances)
+      const q = await this.isQuarantinedAsync(ip);
       if (q) {
         return res.status(429).json({
           error: 'Accès temporairement restreint par la protection SenMutuelles.',
@@ -547,6 +654,7 @@ class PlatformSentinel {
         n8nWebhookOptional: Boolean(process.env.N8N_SENTINEL_WEBHOOK || process.env.ALERT_WEBHOOK_URL),
       },
       health: this.healthState,
+      redisSharedQuarantine: Boolean(this._redisReady),
       quarantinedIps: Array.from(this.quarantinedIps.entries()).map(([ip, info]) => ({ ip, ...info })),
       recentIncidentsCount: this.recentIncidents.length,
       recentIncidents: this.recentIncidents.slice(0, 10),
