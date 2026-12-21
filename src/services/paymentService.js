@@ -25,6 +25,7 @@
  */
 
 import { apiFetch } from '../utils/api';
+import { ONLINE_PAYMENTS_ENABLED, ONLINE_PAYMENTS_SUSPENDED_TEXT } from '../utils/paymentConfig';
 
 // ─── Générateur de Référence Transaction ────────────────────────────────────
 export function generateTransactionRef(provider) {
@@ -277,6 +278,13 @@ async function backendPaymentCall({ provider, phone, amount, orderId, purpose = 
  * @returns {Promise<{success, transactionRef?, timestamp?, message, error?}>}
  */
 export async function initiatePayment({ provider, phone, amount, orderId, purpose = 'cotisation', unionCode = null }) {
+  if (!ONLINE_PAYMENTS_ENABLED) {
+    return {
+      success: false,
+      error: 'ONLINE_PAYMENTS_SUSPENDED',
+      message: ONLINE_PAYMENTS_SUSPENDED_TEXT.fr.message,
+    };
+  }
   // Kadev accepte aussi les numéros Wave/Orange : la validation du
   // préfixe opérateur n'a donc pas lieu d'être appliquée.
   if (provider !== 'kadev') {

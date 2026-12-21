@@ -19,6 +19,7 @@ const { validate } = require('./validateMiddleware');
 const { authenticateToken, requireRole } = require('./rbac');
 const z = require('zod');
 const kadev = require('./kadevGateway');
+const { isOnlinePaymentsEnabled, sendPaymentsSuspended } = require('./paymentGate');
 
 const router = express.Router();
 
@@ -61,6 +62,9 @@ const findMerchantAccount = async (unionCode) => {
 
 /** Initier un paiement : les fonds sont destinés au compte de la MSD émettrice. */
 router.post('/api/kadev/initiate', validate(kadevInitSchema), async (req, res) => {
+  if (!isOnlinePaymentsEnabled()) {
+    return sendPaymentsSuspended(res);
+  }
   try {
     const { unionCode, phone, amount, beneficiaryId, purpose, orderId } = req.body;
 

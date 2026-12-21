@@ -4,7 +4,9 @@
 const express = require('express');
 const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
-const rateLimit = require('express-rate-limit');
+const rateLimitModule = require('express-rate-limit');
+const rateLimit = rateLimitModule.rateLimit || rateLimitModule;
+const ipKeyGenerator = rateLimitModule.ipKeyGenerator;
 const { query } = require('./db');
 
 // Masquage strict du numéro de téléphone sur les vues publiques (anti-usurpation 4 derniers chiffres)
@@ -41,7 +43,9 @@ const pinAccessLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   keyGenerator: (req) => {
-    const ip = req.ip || req.connection?.remoteAddress || 'unknown';
+    const ip = typeof ipKeyGenerator === 'function'
+      ? ipKeyGenerator(req.ip || '')
+      : (req.ip || req.connection?.remoteAddress || 'unknown');
     const cmu = String(req.params?.cmuNumber || '').trim().toUpperCase();
     return `${ip}|${cmu}`;
   },
@@ -746,6 +750,17 @@ router.post('/api/cmu-card/:cmuNumber/unlock', pinAccessLimiter, async (req, res
 
     if (!b) {
       return res.status(404).json({ ok: false, error: 'Carte assuré introuvable.' });
+    }
+
+    // Bloquer tout déverrouillage sur une carte non active, en attente, bloquée, révoquée ou détruite
+    const cardState = String(b.card_status || '').trim().toLowerCase();
+    const dossierState = String(b.status || '').trim().toLowerCase();
+    const blockedStates = ['blocked', 'revoked', 'destroyed', 'suspended', 'inactive', 'pending', 'observation', 'refused', 'rejected'];
+    if (blockedStates.includes(cardState) || blockedStates.includes(dossierState)) {
+      return res.status(403).json({
+        ok: false,
+        error: "Cette carte CSU n'est pas encore active ou a été suspendue/révoquée. Rapprochez-vous de votre Mutuelle de Santé Départementale (MSD)."
+      });
     }
 
     let valid = false;

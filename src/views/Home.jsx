@@ -1211,8 +1211,8 @@ export default function Home({ lang, setView, setViewTab, portalMode, setPortalM
                 <div style={{ marginTop: '1.25rem', padding: '0.85rem', background: 'var(--bg-card-subtle)', borderRadius: '10px', fontSize: '0.78rem', color: 'var(--text-sub)', border: '1px dashed var(--border-color)', display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
                   <div>
                     <ProIcon name="lightbulb" /> {lang === 'fr'
-                      ? 'Premier accès ? Utilisez les 4 derniers chiffres de votre téléphone, ou scannez votre carte QR pour définir votre propre mot de passe.'
-                      : 'Ndiorte ? Jëfandikool 4 chiffres yu mujj ci sa téléphone, walla scannél sa carte QR ngir def sa mot de passe.'}
+                      ? 'Premier accès ? Scannez obligatoirement le QR code de votre carte physique CSU pour l\'activer et créer votre mot de passe personnel.'
+                      : 'Ndiorte ? Scannél sa carte QR CSU ngir ubbi ko te def sa mot de passe bopp.'}
                   </div>
                   <button
                     type="button"

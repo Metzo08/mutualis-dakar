@@ -3,6 +3,7 @@ import { getStoredMembers, saveStoredMembers } from '../utils/beneficiaryStore.j
 import { resolveMinorDependents, collectAttachedMinorIds } from '../utils/householdMinors';
 import { generateOfficialPdf } from '../utils/pdfGenerator';
 import ProIcon from '../components/ProIcon';
+import { ONLINE_PAYMENTS_ENABLED, ONLINE_PAYMENTS_SUSPENDED_TEXT } from '../utils/paymentConfig';
 
 /**
  * Met la première lettre de chaque mot en majuscule et le reste en minuscule
@@ -766,9 +767,46 @@ export default function Payments({
         </div>
 
         {/* ═══════════════════════════════════════════════════════════════════ */}
+        {/* BLOCAGE TEMPORAIRE PAIEMENTS EN LIGNE (ATTENTE API WAVE / OM)       */}
+        {/* ═══════════════════════════════════════════════════════════════════ */}
+        {!ONLINE_PAYMENTS_ENABLED && (activeTab === 'cotisation' || activeTab === 'sponsoring') && (
+          <div className="card shadow-sm p-4 p-md-5 mb-5 rounded-4 text-center" style={{ background: 'var(--bg-card)', border: '1px solid rgba(245, 158, 11, 0.35)' }}>
+            <div style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '0.5rem',
+              padding: '0.4rem 0.9rem',
+              borderRadius: '999px',
+              background: 'rgba(245, 158, 11, 0.14)',
+              color: '#f59e0b',
+              fontSize: '0.82rem',
+              fontWeight: 700,
+              margin: '0 auto 1rem auto'
+            }}>
+              <ProIcon name="alert-triangle" size={16} color="#f59e0b" />
+              <span>{ONLINE_PAYMENTS_SUSPENDED_TEXT.fr.badge}</span>
+            </div>
+            <h3 className="fw-extrabold mb-3" style={{ color: 'var(--text-main)' }}>
+              {ONLINE_PAYMENTS_SUSPENDED_TEXT.fr.title}
+            </h3>
+            <p className="mb-3" style={{ color: 'var(--text-sub)', maxWidth: '640px', margin: '0 auto 1rem auto', lineHeight: 1.65 }}>
+              {ONLINE_PAYMENTS_SUSPENDED_TEXT.fr.message}
+            </p>
+            <p className="mb-4" style={{ color: 'var(--text-main)', maxWidth: '640px', margin: '0 auto 1.5rem auto', padding: '1rem', borderRadius: '12px', background: 'rgba(148, 163, 184, 0.08)', border: '1px solid var(--border-color)', fontSize: '0.92rem' }}>
+              {ONLINE_PAYMENTS_SUSPENDED_TEXT.fr.action}
+            </p>
+            <div className="d-flex justify-content-center gap-3 flex-wrap">
+              <button type="button" className="btn btn-primary fw-bold" style={{ borderRadius: '12px' }} onClick={() => setActiveTab('history')}>
+                <ProIcon name="scroll-text" size={16} /> Consulter mes reçus ({personalPayments.length})
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* ═══════════════════════════════════════════════════════════════════ */}
         {/* ONGLET 1 : COTISATIONS FAMILLE (SÉLECTION DES MEMBRES DU FOYER)    */}
         {/* ═══════════════════════════════════════════════════════════════════ */}
-        {activeTab === 'cotisation' && (
+        {ONLINE_PAYMENTS_ENABLED && activeTab === 'cotisation' && (
           <div className="tab-cotisation fade-in">
             <div className="card shadow-sm p-4 p-md-5 mb-5 rounded-4" style={{ background: 'var(--bg-card)', border: '1px solid var(--border-color)' }}>
               
@@ -1079,7 +1117,7 @@ export default function Payments({
         {/* ═══════════════════════════════════════════════════════════════════ */}
         {/* ONGLET 2 : DONS ET PARRAINAGE SOLIDAIRE CSU                         */}
         {/* ═══════════════════════════════════════════════════════════════════ */}
-        {activeTab === 'sponsoring' && (
+        {ONLINE_PAYMENTS_ENABLED && activeTab === 'sponsoring' && (
           <div className="tab-sponsoring fade-in">
             <div className="card shadow-sm p-4 p-md-5 mb-5 rounded-4" style={{ background: 'var(--bg-card)', border: '1px solid var(--border-color)' }}>
               

@@ -6,6 +6,7 @@ const express = require('express');
 const crypto = require('crypto');
 const { query, pool } = require('./db');
 const { validate } = require('./validateMiddleware');
+const { isOnlinePaymentsEnabled, sendPaymentsSuspended } = require('./paymentGate');
 const { parsePagination } = require('./pagination');
 const { authenticateToken, requireRole } = require('./rbac');
 const { phoneSchema } = require('./validators');
@@ -135,8 +136,11 @@ const paymentInitSchema = z.object({
   purpose: z.enum(['cotisation', 'donation', 'adhesion'], { message: 'Objet invalide.' })
 });
 
-// Initier un paiement (génère une référence + simulation d'initiation API opérateur)
+// Initier un paiement (génère une référence + initiation API opérateur)
 router.post('/api/payments/initiate', validate(paymentInitSchema), async (req, res) => {
+  if (!isOnlinePaymentsEnabled()) {
+    return sendPaymentsSuspended(res);
+  }
   try {
     const { beneficiaryId, phone, provider, amount, purpose } = req.body;
     // Génère une référence unique
@@ -457,21 +461,29 @@ router.post('/api/sync/process', authenticateToken, requireRole('agent', 'admin'
             `INSERT INTO complaints (beneficiary_name, phone, title, description, status) VALUES ($1, $2, $3, $4, 'open')`,
             [payload.beneficiaryName || '', payload.phone || '', payload.title || '', payload.description || '']
           );
-        } else if (item.action === 'donation') {
-          await query(
-            `INSERT INTO donations (amount, target) VALUES ($1, $2)`,
-            [parseInt(payload.amount || 0), payload.target || 'general']
-          );
-        } else if (item.action === 'cotisation') {
-          await query(
-            `INSERT INTO cotisations (beneficiary_id, phone, amount, payment_method, period_start, period_end, status)
-             VALUES ($1, $2, $3, $4, $5, $6, 'paid')`,
-            [item.beneficiary_id, payload.phone || '', parseInt(payload.amount || 4500), payload.paymentMethod || 'wave', payload.periodStart, payload.periodEnd]
-          );
-          if (item.beneficiary_id) {
-            await query("UPDATE beneficiaries SET status = 'active' WHERE id = $1", [item.beneficiary_id]);
+        } else if (item.action === 'donation' || item.action === 'cotisation' || item.action === 'adhesion') {
+          if (!isOnlinePaymentsEnabled()) {
+            await query(
+              `UPDATE offline_sync_queue SET status = 'failed', error_message = $1 WHERE id = $2`,
+              ['ONLINE_PAYMENTS_SUSPENDED: Paiements en ligne suspendus en attente des API Wave/Orange Money.', item.id]
+            );
+            continue;
           }
-        } else if (item.action === 'adhesion') {
+          if (item.action === 'donation') {
+            await query(
+              `INSERT INTO donations (amount, target) VALUES ($1, $2)`,
+              [parseInt(payload.amount || 0), payload.target || 'general']
+            );
+          } else if (item.action === 'cotisation') {
+            await query(
+              `INSERT INTO cotisations (beneficiary_id, phone, amount, payment_method, period_start, period_end, status)
+               VALUES ($1, $2, $3, $4, $5, $6, 'paid')`,
+              [item.beneficiary_id, payload.phone || '', parseInt(payload.amount || 4500), payload.paymentMethod || 'wave', payload.periodStart, payload.periodEnd]
+            );
+            if (item.beneficiary_id) {
+              await query("UPDATE beneficiaries SET status = 'active' WHERE id = $1", [item.beneficiary_id]);
+            }
+          } else if (item.action === 'adhesion') {
           // Matricule OFFICIEL REGION-MSD-ANNEE-SEQUENCE (mêmes règles que
           // POST /api/adhesions) : une adhésion rejouée depuis la file
           // hors-ligne reçoit le même format, photo comprise.
@@ -530,6 +542,7 @@ router.post('/api/sync/process', authenticateToken, requireRole('agent', 'admin'
           
           // Award welcome points
           await awardPoints(newBeneficiaryId, 50, 'cotisation_a_temps');
+          }
         }
         await query('UPDATE sync_queue SET status = $1, processed_at = NOW() WHERE id = $2', ['processed', item.id]);
         processed++;

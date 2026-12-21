@@ -23,6 +23,7 @@ const bcrypt = require('bcrypt');
 require('dotenv').config();
 
 const { validate } = require('./validateMiddleware');
+const { isOnlinePaymentsEnabled, sendPaymentsSuspended } = require('./paymentGate');
 const { parsePagination } = require('./pagination');
 const {
   householdBase,
@@ -449,6 +450,30 @@ app.post('/api/auth/citizen/login', validate(citizenLoginSchema), async (req, re
     const providedPin = String(pinCode).trim();
     const storedPin = user.pin_code || null;
     const explicitAccessCode = String(user.access_code || '').trim();
+    const hasChangedPin = Boolean(user.pin_changed_at);
+
+    // 1. Vérification stricte du statut du dossier et de la carte AVANT toute authentification :
+    // une adhésion en attente / observation (non validée / non payée) ou une carte bloquée/révoquée
+    // ne doit JAMAIS donner accès à l'espace assuré ni à la carte numérique, même une seconde.
+    const dossierStatus = String(user.status || '').trim().toLowerCase();
+    const cardStatus = String(user.card_status || '').trim().toLowerCase();
+    const forbiddenStatuses = ['pending', 'observation', 'blocked', 'revoked', 'destroyed', 'suspended', 'inactive', 'refused', 'rejected'];
+    if (forbiddenStatuses.includes(dossierStatus) || forbiddenStatuses.includes(cardStatus)) {
+      return res.status(403).json({
+        error: "Votre dossier ou votre carte CSU n'est pas encore actif (en attente de validation MSD ou suspendu). Veuillez vous rapprocher de votre Mutuelle de Santé Départementale."
+      });
+    }
+
+    // 2. Sécurité anti-usurpation sans carte :
+    // Interdire strictement la connexion par les 4 derniers chiffres du téléphone sur le portail web
+    // sans scan préalable de la carte physique (sinon quiconque connaît le numéro pourrait se connecter).
+    const userDigits = String(user.phone || '').replace(/[^0-9]/g, '');
+    const isLastFourOfPhone = userDigits.length >= 4 && providedPin === userDigits.slice(-4);
+    if (isLastFourOfPhone) {
+      return res.status(403).json({
+        error: "Accès refusé : les 4 derniers chiffres du téléphone ne permettent pas de se connecter sans votre carte. Scannez le QR code de votre carte physique CSU pour l'activer et créer votre mot de passe personnel."
+      });
+    }
 
     let pinValid = false;
     let shouldMigrateToBcrypt = false;
@@ -467,19 +492,14 @@ app.post('/api/auth/citizen/login', validate(citizenLoginSchema), async (req, re
       }
     }
 
-    const hasChangedPin = Boolean(user.pin_changed_at);
-
-    // Premier accès : si l'assuré n'a pas encore personnalisé son code (pin_changed_at IS NULL),
-    // accepter les 4 derniers chiffres du téléphone pour permettre le changement obligatoire immédiat.
-    if (!pinValid && !hasChangedPin) {
-      const userDigits = String(user.phone || '').replace(/[^0-9]/g, '');
-      if (userDigits.length >= 4 && providedPin === userDigits.slice(-4)) {
-        pinValid = true;
-      }
-    }
-
+    // Si l'assuré n'a pas encore personnalisé son code (pin_changed_at IS NULL) et n'a pas saisi
+    // un code d'accès explicite remis par son agent MSD, exiger l'activation via la carte physique.
     if (!pinValid) {
-      return res.status(401).json({ error: 'Code PIN ou mot de passe incorrect. Astuce : pour un premier accès, utilisez les 4 derniers chiffres de votre téléphone ou scannez votre carte QR.' });
+      return res.status(401).json({
+        error: hasChangedPin
+          ? 'Code PIN ou mot de passe incorrect. Contactez votre agent MSD en cas d\'oubli.'
+          : "Votre carte n'est pas encore activée. Scannez le QR code de votre carte physique CSU pour créer votre mot de passe personnel, ou demandez votre code d'accès à votre agent MSD."
+      });
     }
 
     // Migration paresseuse vers bcrypt
@@ -901,6 +921,22 @@ app.get('/api/news', async (req, res) => {
 
 // 4. Submit New Membership (Adhésion)
 app.post('/api/adhesions', validate(adhesionSchema), async (req, res) => {
+  // Blocage des adhésions en ligne tant que les API Wave & Orange Money ne sont pas activées
+  if (!isOnlinePaymentsEnabled()) {
+    let isStaff = false;
+    const authHeader = String(req.headers.authorization || '');
+    if (authHeader.startsWith('Bearer ')) {
+      try {
+        const decoded = jwt.verify(authHeader.slice(7).trim(), EFFECTIVE_JWT_SECRET);
+        if (decoded && ['agent', 'admin', 'super_admin', 'Super Admin'].includes(decoded.role)) {
+          isStaff = true;
+        }
+      } catch { /* jeton invalide */ }
+    }
+    if (!isStaff) {
+      return sendPaymentsSuspended(res);
+    }
+  }
   const client = await pool.connect();
   try {
     const {
@@ -1187,6 +1223,23 @@ app.post('/api/adhesions', validate(adhesionSchema), async (req, res) => {
 // En production : exige soit un jeton agent/admin valide, soit une référence de paiement
 // Wave / Orange Money confirmée (status = 'success'/'paid') dans la table `payments`.
 app.post('/api/cotisations/renew', validate(cotisationRenewSchema), async (req, res) => {
+  // Blocage des renouvellements en ligne tant que les API Wave & Orange Money ne sont pas activées
+  // (les agents/admins MSD restent autorisés au guichet).
+  if (!isOnlinePaymentsEnabled()) {
+    let isStaff = false;
+    const authHeader = String(req.headers.authorization || '');
+    if (authHeader.startsWith('Bearer ')) {
+      try {
+        const decoded = jwt.verify(authHeader.slice(7).trim(), EFFECTIVE_JWT_SECRET);
+        if (decoded && ['agent', 'admin', 'super_admin', 'Super Admin'].includes(decoded.role)) {
+          isStaff = true;
+        }
+      } catch { /* jeton invalide */ }
+    }
+    if (!isStaff) {
+      return sendPaymentsSuspended(res);
+    }
+  }
   try {
     const { phone, paymentReference } = req.body;
     // Téléphone déjà validé et normalisé
@@ -1271,6 +1324,9 @@ app.post('/api/cotisations/renew', validate(cotisationRenewSchema), async (req, 
 
 // 6. Online Donation
 app.post('/api/donations', validate(donationSchema), async (req, res) => {
+  if (!isOnlinePaymentsEnabled()) {
+    return sendPaymentsSuspended(res);
+  }
   try {
     const { amount, target } = req.body;
     // Montant déjà validé et converti en entier par zod

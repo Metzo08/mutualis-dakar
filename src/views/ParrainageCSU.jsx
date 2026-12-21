@@ -5,6 +5,7 @@ import { generateOfficialPdf } from '../utils/pdfGenerator';
 import { outboxAdd } from '../utils/offline';
 import ProIcon from '../components/ProIcon';
 import MsdPlaidoyerPanel from '../components/MsdPlaidoyerPanel';
+import { ONLINE_PAYMENTS_ENABLED, ONLINE_PAYMENTS_SUSPENDED_TEXT } from '../utils/paymentConfig';
 
 export default function ParrainageCSU({ lang, initialPackage = 'individuel', portalMode, agentUser }) {
   // Agent Dashboard states & logic
@@ -537,6 +538,49 @@ export default function ParrainageCSU({ lang, initialPackage = 'individuel', por
     
     doc.save(`recu_parrainage_${generatedCmuNumber || 'SENMUTUELLES'}.pdf`);
   };
+
+  if (!ONLINE_PAYMENTS_ENABLED && !isAgent) {
+    const suspended = ONLINE_PAYMENTS_SUSPENDED_TEXT[lang] || ONLINE_PAYMENTS_SUSPENDED_TEXT.fr;
+    return (
+      <div className="parrainage-solidaire-view fade-in-up" style={{ padding: '2rem 1.5rem' }}>
+        <div className="card" style={{
+          maxWidth: '760px',
+          margin: '2rem auto',
+          padding: '2.25rem 2rem',
+          borderRadius: '20px',
+          border: '1px solid rgba(245, 158, 11, 0.35)',
+          background: 'var(--bg-card)',
+          textAlign: 'center',
+          boxShadow: '0 12px 32px rgba(0, 0, 0, 0.14)'
+        }}>
+          <div style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '0.5rem',
+            padding: '0.4rem 0.9rem',
+            borderRadius: '999px',
+            background: 'rgba(245, 158, 11, 0.14)',
+            color: '#f59e0b',
+            fontSize: '0.82rem',
+            fontWeight: 700,
+            marginBottom: '1rem'
+          }}>
+            <ProIcon name="alert-triangle" size={16} color="#f59e0b" />
+            <span>{suspended.badge}</span>
+          </div>
+          <h2 style={{ fontSize: '1.5rem', fontWeight: 800, color: 'var(--text-main)', marginBottom: '0.85rem' }}>
+            {suspended.title}
+          </h2>
+          <p style={{ color: 'var(--text-sub)', fontSize: '0.98rem', lineHeight: 1.65, marginBottom: '1rem' }}>
+            {suspended.message}
+          </p>
+          <p style={{ color: 'var(--text-main)', fontSize: '0.92rem', lineHeight: 1.6, padding: '1rem', borderRadius: '12px', background: 'rgba(148, 163, 184, 0.08)', border: '1px solid var(--border-color)' }}>
+            {suspended.action}
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   if (isAgent && !showWizard) {
     return (

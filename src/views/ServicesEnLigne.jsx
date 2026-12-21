@@ -4,6 +4,7 @@ import QRCode from 'qrcode';
 import { generateOfficialPdf } from '../utils/pdfGenerator';
 import { outboxAdd } from '../utils/offline';
 import ProIcon from '../components/ProIcon';
+import { ONLINE_PAYMENTS_ENABLED, ONLINE_PAYMENTS_SUSPENDED_TEXT } from '../utils/paymentConfig';
 
 /**
  * Photo d'identité → data-URL JPEG COMPRESSÉE (300px, ~20-40 Ko).
@@ -738,6 +739,56 @@ export default function ServicesEnLigne({ lang, initialTab = 'register', initial
 
       {/* Tabs Switcher */}
       <section className="container">
+        {!ONLINE_PAYMENTS_ENABLED ? (
+          <div className="card fade-in-up" style={{
+            maxWidth: '760px',
+            margin: '0 auto 3rem auto',
+            padding: '2.25rem 2rem',
+            borderRadius: '20px',
+            border: '1px solid rgba(245, 158, 11, 0.35)',
+            background: 'var(--bg-card)',
+            textAlign: 'center',
+            boxShadow: '0 12px 32px rgba(0, 0, 0, 0.14)'
+          }}>
+            <div style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '0.5rem',
+              padding: '0.4rem 0.9rem',
+              borderRadius: '999px',
+              background: 'rgba(245, 158, 11, 0.14)',
+              color: '#f59e0b',
+              fontSize: '0.82rem',
+              fontWeight: 700,
+              marginBottom: '1rem'
+            }}>
+              <ProIcon name="alert-triangle" size={16} color="#f59e0b" />
+              <span>{(ONLINE_PAYMENTS_SUSPENDED_TEXT[lang] || ONLINE_PAYMENTS_SUSPENDED_TEXT.fr).badge}</span>
+            </div>
+            <h2 style={{ fontSize: '1.5rem', fontWeight: 800, color: 'var(--text-main)', marginBottom: '0.85rem' }}>
+              {(ONLINE_PAYMENTS_SUSPENDED_TEXT[lang] || ONLINE_PAYMENTS_SUSPENDED_TEXT.fr).title}
+            </h2>
+            <p style={{ color: 'var(--text-sub)', fontSize: '0.98rem', lineHeight: 1.65, marginBottom: '1rem' }}>
+              {(ONLINE_PAYMENTS_SUSPENDED_TEXT[lang] || ONLINE_PAYMENTS_SUSPENDED_TEXT.fr).message}
+            </p>
+            <p style={{ color: 'var(--text-main)', fontSize: '0.92rem', lineHeight: 1.6, padding: '1rem', borderRadius: '12px', background: 'rgba(148, 163, 184, 0.08)', border: '1px solid var(--border-color)', marginBottom: '1.5rem' }}>
+              {(ONLINE_PAYMENTS_SUSPENDED_TEXT[lang] || ONLINE_PAYMENTS_SUSPENDED_TEXT.fr).action}
+            </p>
+            <div style={{ display: 'flex', justifyContent: 'center', gap: '0.85rem', flexWrap: 'wrap' }}>
+              {setView && (
+                <button type="button" className="btn btn-primary" onClick={() => setView('verify')}>
+                  <ProIcon name="camera" size={16} /> {lang === 'fr' ? 'Scanner / Vérifier ma carte CSU' : 'Scanner sama carte CSU'}
+                </button>
+              )}
+              {setView && (
+                <button type="button" className="btn btn-outline" onClick={() => setView('home')}>
+                  {lang === 'fr' ? "Retour à l'accueil" : 'Delli ci accueil'}
+                </button>
+              )}
+            </div>
+          </div>
+        ) : (
+        <>
         <div className="services-switcher">
           <button className={`dept-tab-btn ${activeTab === 'register' ? 'active' : ''}`} onClick={() => setActiveTab('register')}>
             {t.tabRegister}
@@ -2173,6 +2224,8 @@ export default function ServicesEnLigne({ lang, initialTab = 'register', initial
               </>
             )}
           </div>
+        )}
+        </>
         )}
       </section>
     </div>
