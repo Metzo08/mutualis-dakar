@@ -465,13 +465,16 @@ app.post('/api/auth/citizen/login', validate(citizenLoginSchema), async (req, re
     }
 
     // 2. Sécurité anti-usurpation sans carte :
-    // Interdire strictement la connexion par les 4 derniers chiffres du téléphone sur le portail web
-    // sans scan préalable de la carte physique (sinon quiconque connaît le numéro pourrait se connecter).
+    // Interdire strictement la connexion par numéro de téléphone + 4 derniers chiffres du téléphone
+    // (sans possession de la carte). Les 3 méthodes d'activation avec la carte (scan QR caméra,
+    // import photo QR, ou saisie du numéro de carte CSU exact) restent actives pour les cartes valides.
     const userDigits = String(user.phone || '').replace(/[^0-9]/g, '');
     const isLastFourOfPhone = userDigits.length >= 4 && providedPin === userDigits.slice(-4);
-    if (isLastFourOfPhone) {
+    const matchedByCardNumber = Boolean(upperCode && String(user.cmu_number || '').trim().toUpperCase() === upperCode);
+
+    if (isLastFourOfPhone && !matchedByCardNumber) {
       return res.status(403).json({
-        error: "Accès refusé : les 4 derniers chiffres du téléphone ne permettent pas de se connecter sans votre carte. Scannez le QR code de votre carte physique CSU pour l'activer et créer votre mot de passe personnel."
+        error: "Accès refusé : les 4 derniers chiffres du téléphone ne permettent pas de se connecter avec un numéro de téléphone sans votre carte. Utilisez l'une des 3 méthodes d'activation de votre carte physique CSU (scan QR, photo ou numéro de carte) pour créer votre mot de passe personnel."
       });
     }
 
@@ -490,6 +493,12 @@ app.post('/api/auth/citizen/login', validate(citizenLoginSchema), async (req, re
         pinValid = String(storedPin).trim() === providedPin;
         if (pinValid) shouldMigrateToBcrypt = true;
       }
+    }
+
+    // Premier accès avec le numéro exact de la carte active (3e méthode d'activation) :
+    // autorise le 1er déverrouillage uniquement si pin_changed_at IS NULL (puis changement obligatoire immédiat).
+    if (!pinValid && !hasChangedPin && matchedByCardNumber && isLastFourOfPhone) {
+      pinValid = true;
     }
 
     // Si l'assuré n'a pas encore personnalisé son code (pin_changed_at IS NULL) et n'a pas saisi
