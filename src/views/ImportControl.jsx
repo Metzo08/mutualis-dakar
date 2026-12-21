@@ -458,7 +458,10 @@ export default function ImportControl() {
           </div>
 
           {correction && (
-            <div className="border rounded p-2" style={{ background: 'var(--bg-subtle, #f8fafc)' }}>
+            <div
+              className="rounded-3 p-3"
+              style={{ background: 'rgba(148,163,184,.08)', border: '1px solid rgba(148,163,184,.24)' }}
+            >
               <div className="fw-bold small mb-2">Correction du dossier (ligne {correction.row.lineNumber}) — re-contrôle immédiat après enregistrement</div>
               <div className="row g-2">
                 <div className="col-md-3">

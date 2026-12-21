@@ -12,11 +12,14 @@ import shutil
 import threading
 import time
 from aiohttp import web
-from dotenv import load_dotenv
+try:
+    from dotenv import load_dotenv
+    load_dotenv()
+except ImportError:
+    pass
 import edge_tts
 from wolof_normalizer import normaliser
 
-load_dotenv()
 HF_TOKEN = os.getenv("HUGGINGFACE_API_KEY")
 
 PORT = int(os.environ.get("TTS_PORT", 5005))

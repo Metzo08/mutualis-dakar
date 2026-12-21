@@ -36,9 +36,11 @@ let requestCounter = 0;
 const MAX_TEXT_LENGTH = 2000;
 
 // ── MOTEUR PERSISTANT : le modèle reste chargé en mémoire ──
-const piperCore = spawn('python', ['-m', 'piper.http_server', '-m', MODEL_FILE, '--port', String(PIPER_HTTP_PORT)], {
+const PYTHON_BIN = process.env.PYTHON_BIN || (process.platform === 'win32' ? 'python' : 'python3');
+const piperCore = spawn(PYTHON_BIN, ['-m', 'piper.http_server', '-m', MODEL_FILE, '--port', String(PIPER_HTTP_PORT)], {
   stdio: ['ignore', 'pipe', 'pipe']
 });
+piperCore.on('error', (err) => console.warn('[piper-core] Indisponible :', err.message));
 piperCore.stdout.on('data', (d) => process.stdout.write('[piper-core] ' + d));
 piperCore.stderr.on('data', (d) => process.stderr.write('[piper-core] ' + d));
 piperCore.on('exit', (code) => {
@@ -69,7 +71,7 @@ function generateWithPiperSpawn(text) {
   return new Promise((resolve, reject) => {
     const tmpFile = path.join(require('os').tmpdir(), `piper_${Date.now()}_${requestCounter++}.wav`);
     const args = ['-m', MODEL_FILE, '-f', tmpFile, '--length-scale', '1.05'];
-    const piper = spawn('python', ['-m', 'piper', ...args], { stdio: ['pipe', 'pipe', 'pipe'] });
+    const piper = spawn(PYTHON_BIN, ['-m', 'piper', ...args], { stdio: ['pipe', 'pipe', 'pipe'] });
     let stderr = '';
     piper.stderr.on('data', (d) => { stderr += d.toString(); });
     piper.on('error', (err) => reject(new Error(`Piper non exécutable : ${err.message}`)));

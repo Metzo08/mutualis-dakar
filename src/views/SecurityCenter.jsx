@@ -277,7 +277,10 @@ export default function SecurityCenter() { // props historiques conservées par 
         <div className="row g-2 mt-2">
           {controls.map((c) => (
             <div className="col-md-6" key={c.id}>
-              <div className="d-flex gap-2 align-items-start p-2 rounded" style={{ background: 'var(--bg-subtle, #f8fafc)' }}>
+              <div
+                className="d-flex gap-2 align-items-start p-2 rounded-3"
+                style={{ background: 'rgba(148,163,184,.08)', border: '1px solid rgba(148,163,184,.22)' }}
+              >
                 <span style={{ color: CONTROL_STATUS[c.status] || '#475569', fontWeight: 900 }}>●</span>
                 <div>
                   <div className="small fw-bold">
