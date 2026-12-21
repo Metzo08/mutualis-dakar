@@ -170,6 +170,44 @@ router.get('/api/accounts/:cmuNumber', async (req, res) => {
   }
 });
 
+// ── 3.3bis Affichage contrôlé & journalisé du N° CNI / Téléphone (vérification téléphone MSD) ──
+router.post('/api/accounts/:cmuNumber/reveal-nin', async (req, res) => {
+  const scope = guard(req, res);
+  if (scope === false) return;
+  try {
+    const result = await loadAccountCard(req.params.cmuNumber, req.user);
+    if (!result.ok) return res.status(result.error).json({ error: result.message, errorCode: result.errorCode });
+    const canonicalCmu = result.fiche.identite.cmuNumber;
+    const rowRes = await query(
+      'SELECT nin, phone, first_name, last_name, msd_code FROM beneficiaries WHERE cmu_number = $1 LIMIT 1',
+      [canonicalCmu]
+    );
+    const b = (rowRes.rows || [])[0];
+    if (!b) return res.status(404).json({ error: 'Assuré introuvable.' });
+
+    await recordAudit({
+      action: 'CONSULTATION_CNI_VERIFICATION',
+      actor: actorOf(req.user),
+      details: `Affichage sécurisé du N° de pièce (CNI) et du téléphone de ${canonicalCmu} pour vérification d'identité.`,
+      objectType: 'ACCOUNT',
+      objectRef: canonicalCmu,
+      msdCode: b.msd_code || scope,
+      result: 'SUCCESS',
+      severity: 'INFO',
+    });
+
+    return res.json({
+      ok: true,
+      cmuNumber: canonicalCmu,
+      nin: clean(b.nin) || null,
+      phone: clean(b.phone) || null,
+    });
+  } catch (err) {
+    console.error('[Accounts] reveal-nin impossible :', err.message);
+    return res.status(500).json({ error: "Impossible d'afficher le numéro de pièce." });
+  }
+});
+
 // ”€”€ 3.2 Vérification d'identité en présence d'un agent ”€”€”€”€”€”€”€”€”€”€”€”€”€”€”€”€”€”€”€”€”€”€
 // Le nom et le numéro de pièce ne suffisent pas : l'agent HABILIT‰ atteste
 // avoir contrôlé la pièce physique et que la personne déclarée correspond
@@ -252,9 +290,23 @@ router.post('/api/accounts/:cmuNumber/reset-password', async (req, res) => {
     if (!result.ok) return res.status(result.error).json({ error: result.message, errorCode: result.errorCode });
     const { issueResetCode } = require('./cardLifecycleRoutes');
     const { code, expiresAt } = await issueResetCode(result.fiche.identite.cmuNumber, actorOf(req.user));
+    // Synchronise aussi pin_code (hashé bcrypt) et remet pin_changed_at à NULL
+    // afin que l'assuré puisse déverrouiller sa carte avec ce code temporaire
+    // et définir immédiatement son propre nouveau code personnel.
+    try {
+      await ensureAccessCodeColumn();
+      const bcrypt = require('bcrypt');
+      const hashedTemp = await bcrypt.hash(String(code), 10);
+      await query(
+        'UPDATE beneficiaries SET access_code = NULL, pin_code = $1, pin_changed_at = NULL WHERE cmu_number = $2',
+        [hashedTemp, result.fiche.identite.cmuNumber]
+      );
+    } catch (syncErr) {
+      console.error('[Accounts] sync pin_code reset-password :', syncErr.message);
+    }
     await recordAudit({
       action: 'PASSWORD_RESET', actor: actorOf(req.user),
-      details: `Réinitialisation du compte ${result.fiche.identite.cmuNumber} — code à usage unique émis, sessions révoquées. Le secret n'est pas journalisé.`,
+      details: `Réinitialisation du compte ${result.fiche.identite.cmuNumber} — code à usage unique émis, sessions révoquées et code personnel réinitialisé.`,
       objectType: 'ACCOUNT', objectRef: result.fiche.identite.cmuNumber,
       requestRef: clean(body.requestRef) || null,
       msdCode: result.fiche.identite.msdCode || scope, result: 'SUCCESS', severity: 'WARNING',
@@ -264,7 +316,7 @@ router.post('/api/accounts/:cmuNumber/reset-password', async (req, res) => {
       oneTimeCode: code,
       expiresAt: expiresAt.toISOString(),
       sessionsRevoked: true,
-      message: "Code temporaire à usage unique (15 minutes). Ne le stockez pas : remettez-le à l'assuré, qui devra choisir son propre mot de passe.",
+      message: "Réinitialisation effectuée : ce code temporaire (15 min) permet à l'assuré d'ouvrir sa carte et de définir son propre nouveau code personnel.",
     });
   } catch (err) {
     console.error('[Accounts] réinitialisation impossible :', err.message);

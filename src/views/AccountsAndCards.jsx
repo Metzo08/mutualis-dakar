@@ -73,26 +73,29 @@ function ActionForm({ title, description, reasons, confirmLabel, danger, onSubmi
   const [requestRef, setRequestRef] = useState('');
   return (
     <form
-      className="border rounded-4 p-3 mb-3"
-      style={{ background: danger ? 'rgba(220,38,38,.03)' : 'var(--bg-subtle, #f8fafc)' }}
+      className="rounded-4 p-3 mb-3"
+      style={{
+        background: danger ? 'rgba(220,38,38,.08)' : 'rgba(148,163,184,.08)',
+        border: danger ? '1px solid rgba(220,38,38,.28)' : '1px solid rgba(148,163,184,.25)',
+      }}
       onSubmit={(e) => { e.preventDefault(); onSubmit({ reason, details, requestRef }); }}
     >
-      <div className="fw-bold small mb-1" style={{ color: danger ? '#b91c1c' : 'inherit' }}>{title}</div>
+      <div className="fw-bold small mb-1" style={{ color: danger ? '#f87171' : 'inherit' }}>{title}</div>
       {description && <div className="small text-muted mb-3">{description}</div>}
       {children}
-      <div className="row g-3 mb-3">
-        <div className="col-md-4">
-          <select className="form-select form-select-sm" value={reason} onChange={(e) => setReason(e.target.value)} required>
+      <div className="mb-3" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '12px' }}>
+        <div>
+          <select className="form-select form-select-sm w-100" value={reason} onChange={(e) => setReason(e.target.value)} required>
             <option value="">— Motif —</option>
             {reasons.map((r) => <option key={r} value={r}>{r}</option>)}
           </select>
         </div>
-        <div className="col-md-4">
-          <input className="form-control form-control-sm" placeholder="Référence de demande (REQ-…)" value={requestRef}
+        <div>
+          <input className="form-control form-control-sm w-100" placeholder="Référence de demande (REQ-…)" value={requestRef}
             onChange={(e) => setRequestRef(e.target.value.toUpperCase())} />
         </div>
-        <div className="col-md-4">
-          <input className="form-control form-control-sm" placeholder="Précisions (facultatif)" value={details}
+        <div>
+          <input className="form-control form-control-sm w-100" placeholder="Précisions (facultatif)" value={details}
             onChange={(e) => setDetails(e.target.value)} />
         </div>
       </div>
@@ -126,6 +129,30 @@ export default function AccountsAndCards() {
   const [customAccessCode, setCustomAccessCode] = useState('');
   const [accessCodeBusy, setAccessCodeBusy] = useState(false);
   const [accessCodeMsg, setAccessCodeMsg] = useState('');
+  const [revealedIdentity, setRevealedIdentity] = useState(null);
+  const [revealBusy, setRevealBusy] = useState(false);
+
+  const toggleRevealIdentity = async () => {
+    if (revealedIdentity) {
+      setRevealedIdentity(null);
+      return;
+    }
+    if (!cmu) return;
+    setRevealBusy(true);
+    try {
+      const res = await apiFetch(`/api/accounts/${encodeURIComponent(cmu)}/reveal-nin`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      });
+      const data = res ? await res.json().catch(() => ({})) : {};
+      if (res && res.ok && data.ok) {
+        setRevealedIdentity({ nin: data.nin, phone: data.phone });
+      }
+    } finally {
+      setRevealBusy(false);
+    }
+  };
 
   const loadInsuredAccessCode = useCallback(async (targetCmu) => {
     if (!targetCmu) return;
@@ -219,6 +246,7 @@ export default function AccountsAndCards() {
       const payload = res ? await res.json().catch(() => ({})) : {};
       if (!res || !res.ok) throw new Error(payload.error || `Erreur ${res ? res.status : 'réseau'}`);
       setFiche(payload);
+      setRevealedIdentity(null);
       loadInsuredAccessCode(payload?.identite?.cmuNumber || code);
       setCmu(code);
       setVerifResult(null);
@@ -464,8 +492,30 @@ export default function AccountsAndCards() {
                 <div className="fw-bold small text-muted mb-1">Identité</div>
                 <div className="small">{[id.lastName, id.firstName].filter(Boolean).join(' ') || '—'}</div>
                 <div className="small">Matricule : <strong>{id.cmuNumber}</strong></div>
-                <div className="small">Pièce : {id.ninMasked || 'non renseignée'} <span className="text-muted">(Masquée)</span></div>
-                <div className="small">Téléphone : {id.phoneMasked || '—'}</div>
+                <div className="small d-flex align-items-center flex-wrap gap-2 my-1">
+                  <span>
+                    Pièce (CNI) :{' '}
+                    <strong style={{ letterSpacing: '0.04em' }}>
+                      {revealedIdentity ? (revealedIdentity.nin || 'non renseignée') : (id.ninMasked || 'non renseignée')}
+                    </strong>
+                    {!revealedIdentity && id.ninMasked && <span className="text-muted"> (Masquée)</span>}
+                  </span>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-outline-info py-0 px-2"
+                    style={{ fontSize: '0.72rem', fontWeight: 700, borderRadius: '8px' }}
+                    disabled={revealBusy}
+                    onClick={toggleRevealIdentity}
+                  >
+                    {revealBusy ? '…' : revealedIdentity ? 'Masquer CNI' : 'Afficher CNI & Tél.'}
+                  </button>
+                </div>
+                <div className="small">
+                  Téléphone :{' '}
+                  <strong>
+                    {revealedIdentity ? (revealedIdentity.phone || 'non renseigné') : (id.phoneMasked || '—')}
+                  </strong>
+                </div>
                 <div className="small">MSD : {id.msdCode || '—'}{id.mutuelleName ? ` · ${id.mutuelleName}` : ''}</div>
                 <div className="small">Département : {id.department || '—'}</div>
                 <div className="small">Dossier : {id.dossierStatus || '—'} · créé le {formatDate(id.createdAt)}</div>
@@ -505,11 +555,14 @@ export default function AccountsAndCards() {
               </span>
             </div>
 
-            <div className="d-flex align-items-center flex-wrap gap-3 mb-3 p-3 rounded-4 bg-white border">
+            <div
+              className="d-flex align-items-center flex-wrap gap-3 mb-3 p-3 rounded-4"
+              style={{ background: 'rgba(148,163,184,.10)', border: '1px solid rgba(148,163,184,.25)' }}
+            >
               <div>
                 <small className="text-muted fw-bold d-block">Code d&apos;accès actuel :</small>
-                <code style={{ fontSize: '1.35rem', fontWeight: 900, letterSpacing: '0.16em', color: '#0f172a' }}>
-                  {accessCodeBusy ? '…' : (showAccessCode ? (insuredAccessCode || '—') : '••••••')}
+                <code style={{ fontSize: '1.35rem', fontWeight: 900, letterSpacing: '0.16em', color: 'inherit' }}>
+                  {accessCodeBusy ? '…' : (showAccessCode ? (insuredAccessCode || 'Protégé (bcrypt)') : '••••••')}
                 </code>
               </div>
               <div className="d-flex flex-wrap gap-2 ms-auto">
@@ -595,29 +648,34 @@ export default function AccountsAndCards() {
               le nom et le numéro de pièce saisis par l'assuré ne suffisent pas : l'agent habilité atteste avoir contrôlé
               la pièce physique. le serveur confronte la déclaration au dossier et journalise le résultat.
             </p>
-            <form className="row g-2" onSubmit={runVerify}>
-              <div className="col-md-3">
-                <select className="form-select form-select-sm" value={verif.method}
-                  onChange={(e) => setVerif({ ...verif, method: e.target.value })}>
-                  <option value="">— Méthode —</option>
-                  <option value="AGENT_HABILITE_PRESENT">Agent habilité en présence</option>
-                  <option value="PIECE_PLUS_VERIFICATION_MSD">Pièce + vérification MSD</option>
-                  <option value="TEMOIN_COMMUNAUTE">Témoin de la communauté</option>
-                </select>
+            <form onSubmit={runVerify}>
+              <div
+                className="mb-3"
+                style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: '12px' }}
+              >
+                <div>
+                  <select className="form-select form-select-sm w-100" value={verif.method}
+                    onChange={(e) => setVerif({ ...verif, method: e.target.value })}>
+                    <option value="">— Méthode —</option>
+                    <option value="AGENT_HABILITE_PRESENT">Agent habilité en présence</option>
+                    <option value="PIECE_PLUS_VERIFICATION_MSD">Pièce + vérification MSD (téléphone / guichet)</option>
+                    <option value="TEMOIN_COMMUNAUTE">Témoin de la communauté</option>
+                  </select>
+                </div>
+                <div>
+                  <input className="form-control form-control-sm w-100" placeholder="Nom déclaré" value={verif.declaredLastName}
+                    onChange={(e) => setVerif({ ...verif, declaredLastName: e.target.value })} />
+                </div>
+                <div>
+                  <input className="form-control form-control-sm w-100" placeholder="Prénom déclaré (facultatif)" value={verif.declaredFirstName}
+                    onChange={(e) => setVerif({ ...verif, declaredFirstName: e.target.value })} />
+                </div>
+                <div>
+                  <input className="form-control form-control-sm w-100" placeholder="N° de pièce (CNI) déclaré" value={verif.declaredNin}
+                    onChange={(e) => setVerif({ ...verif, declaredNin: e.target.value })} />
+                </div>
               </div>
-              <div className="col-md-3">
-                <input className="form-control form-control-sm" placeholder="Nom déclaré" value={verif.declaredLastName}
-                  onChange={(e) => setVerif({ ...verif, declaredLastName: e.target.value })} />
-              </div>
-              <div className="col-md-3">
-                <input className="form-control form-control-sm" placeholder="Prénom déclaré (facultatif)" value={verif.declaredFirstName}
-                  onChange={(e) => setVerif({ ...verif, declaredFirstName: e.target.value })} />
-              </div>
-              <div className="col-md-3">
-                <input className="form-control form-control-sm" placeholder="N° de pièce déclaré" value={verif.declaredNin}
-                  onChange={(e) => setVerif({ ...verif, declaredNin: e.target.value })} />
-              </div>
-              <div className="col-12">
+              <div>
                 <button className="btn btn-sm btn-outline-primary" disabled={verifBusy}>
                   {verifBusy ? '⏳ vérification…' : '✅ Vérifier l\'identité'}
                 </button>
@@ -745,11 +803,13 @@ export default function AccountsAndCards() {
               </>
             )}
 
-            <div className="border rounded p-2 mb-2" style={{ background: 'var(--bg-subtle, #f8fafc)' }}>
+            <div
+              className="rounded-4 p-3 mb-3"
+              style={{ background: 'rgba(148,163,184,.08)', border: '1px solid rgba(148,163,184,.25)' }}
+            >
               <div className="fw-bold small mb-1"><ProIcon name="key" /> Réinitialiser le mot de passe</div>
               <div className="small text-muted mb-2">
-                Aucun mot de passe n'est affiché, défini ni envoyé : un code à usage unique (15 minutes) est généré, les
-                sessions sont révoquées, et l'agent ne lit jamais le nouveau mot de passe.
+                Révoque les sessions actives et génère un code temporaire (15 min) : l&apos;assuré l&apos;utilise pour ouvrir sa carte QR et définir immédiatement son propre nouveau code personnel.
               </div>
               <button className="btn btn-sm btn-outline-warning" disabled={busy}
                 onClick={() => perform(
@@ -760,7 +820,10 @@ export default function AccountsAndCards() {
               </button>
             </div>
 
-            <div className="border rounded p-2" style={{ background: 'var(--bg-subtle, #f8fafc)' }}>
+            <div
+              className="rounded-4 p-3"
+              style={{ background: 'rgba(148,163,184,.08)', border: '1px solid rgba(148,163,184,.25)' }}
+            >
               <div className="fw-bold small mb-1"><ProIcon name="edit" /> Modifier les informations administratives</div>
               <div className="small text-muted mb-2">
                 Téléphone, adresse et motif obligatoire. le nom, la pièce et la MSD ne sont modifiables que par un administrateur.
