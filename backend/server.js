@@ -2193,6 +2193,38 @@ Si l'audio est vide, inaudible ou juste du bruit ambiant, renvoie {"silentRetry"
       }
     };
 
+    const runWolofWhisper = async () => {
+      if (!useHubertWolof) return { text: '' };
+      const customUrl = (process.env.WOLOF_ASR_URL || '').trim();
+      const hfToken = (process.env.HF_TOKEN || process.env.HUGGINGFACE_API_KEY || '').trim();
+      const targetUrl = customUrl || (hfToken ? 'https://router.huggingface.co/hf-inference/models/galsenai/whisper-large-v3-wo' : '');
+      if (!targetUrl) return { text: '' };
+      try {
+        const headers = { 'Content-Type': safeMime || 'audio/wav' };
+        if (!customUrl && hfToken) {
+          headers['Authorization'] = `Bearer ${hfToken}`;
+        }
+        const wfRes = await fetch(targetUrl, {
+          method: 'POST',
+          headers,
+          body: audioBuf,
+          signal: AbortSignal.timeout(9000)
+        });
+        if (!wfRes.ok) {
+          const errTxt = await wfRes.text().catch(() => '');
+          console.warn('[ASR Whisper Wolof] HTTP', wfRes.status, errTxt.slice(0, 120));
+          return { text: '' };
+        }
+        const wfData = await wfRes.json().catch(() => ({}));
+        const cleaned = String(wfData.text || '').trim();
+        if (!cleaned || isWhisperHallucination(cleaned)) return { text: '' };
+        return { text: cleaned };
+      } catch (wfe) {
+        console.warn('[ASR Whisper Wolof] Repli silencieux:', wfe.message);
+        return { text: '' };
+      }
+    };
+
     const runHubertWolof = async () => {
       const hubertUrl = process.env.HUBERT_ASR_URL || '';
       if (!useHubertWolof || !hubertUrl) return { text: '' };
@@ -2212,18 +2244,19 @@ Si l'audio est vide, inaudible ou juste du bruit ambiant, renvoie {"silentRetry"
       }
     };
 
-    const [wOut, hOut] = await Promise.all([runWhisper(), runHubertWolof()]);
+    const [wOut, woOut, hOut] = await Promise.all([runWhisper(), runWolofWhisper(), runHubertWolof()]);
     const whisperText = wOut.text || '';
-    const hubertText = hOut.text || '';
-    const transcript = whisperText || hubertText;
-    console.log(`[Dual ASR Auto/WO/FR/EN] (${Date.now() - t0}ms) mode=${lang || 'auto'} | Whisper="${whisperText}" | HuBERT="${hubertText}"`);
+    const wolofAsrText = woOut.text || hOut.text || '';
+    const hubertText = wolofAsrText;
+    const transcript = (lang === 'wo' && wolofAsrText) ? wolofAsrText : (whisperText || wolofAsrText);
+    console.log(`[Triple ASR Auto/WO/FR/EN] (${Date.now() - t0}ms) mode=${lang || 'auto'} | Whisper="${whisperText}" | WhisperWO="${woOut.text || ''}" | HuBERT="${hOut.text || ''}"`);
 
     if ((!whisperText || whisperText.length < 2) && (!hubertText || hubertText.length < 2)) {
       return res.json({ silentRetry: true, transcript: '', response: '' });
     }
 
     const result = await resolveChatbotReply({
-      message: whisperText || hubertText,
+      message: (lang === 'wo' && hubertText) ? hubertText : (whisperText || hubertText),
       whisperText,
       hubertText,
       lang,

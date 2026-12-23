@@ -113,7 +113,7 @@ def _load_model():
         import speak  # type: ignore
 
         mdl = speak.load()
-        voice_path = os.path.join(model_dir, VOICE_FILE)
+        voice_path = VOICE_FILE if (os.path.isabs(VOICE_FILE) and os.path.exists(VOICE_FILE)) else os.path.join(model_dir, VOICE_FILE)
         state = mdl.get_state_for_audio_prompt(voice_path)
 
         _speak_mod = speak
