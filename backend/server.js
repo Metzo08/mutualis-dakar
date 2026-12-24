@@ -2646,26 +2646,12 @@ async function handleTtsRequest(req, res) {
       }
     }
 
-    // 1. VOIE EXCLUSIVE WOLOF : Oolel-Voices Dakar (Soynade Research) en primaire, repli Pocket-TTS local
+    // 1. VOIE EXCLUSIVE WOLOF FÉMININE DAKAROISE :
+    //    - Primaire : micro-service local wolof-tts:5005 configuré avec la voix féminine dakaroise
+    //      de référence (/app/reference_dakaroise.wav) — rapide (< 2 s) et 100 % voix féminine.
+    //    - Repli uniquement : Oolel-Voices UNIQUEMENT si un prompt vocal féminin est actif (jamais prompt=default masculin).
     //    RÈGLE ABSOLUE : la voix française (DeniseNeural) ne doit JAMAIS lire du Wolof !
     if (isWolof) {
-      try {
-        const oolelBuf = await synthesizeOolelWolof(cleanText);
-        if (oolelBuf && oolelBuf.length > 1000) {
-          try {
-            const h = crypto.createHash('md5').update(`oolel_wo_${cleanText.toLowerCase()}`).digest('hex');
-            fs.writeFileSync(path.join(ttsCacheDir, `${h}.wav`), oolelBuf);
-          } catch { /* ignore */ }
-          res.setHeader('Content-Type', 'audio/wav');
-          res.setHeader('Cache-Control', 'public, max-age=86400');
-          res.setHeader('X-TTS-Cache', 'OOLEL_VOICES_DAKAR');
-          return res.send(oolelBuf);
-        }
-      } catch (oolelErr) {
-        console.warn('[TTS Oolel-Voices] Bascule Pocket-TTS local :', oolelErr.message);
-      }
-
-      // Repli temporaire vers wolof-tts local (ne JAMAIS enregistrer sous oolel_wo_)
       const wolofTtsBase = process.env.WOLOF_TTS_URL || process.env.TTS_SERVER_URL || 'http://wolof-tts:5005';
       for (let attempt = 1; attempt <= 2; attempt += 1) {
         try {
@@ -2676,17 +2662,42 @@ async function handleTtsRequest(req, res) {
             const audioBuf = Buffer.from(await ttsRes.arrayBuffer());
             const cType = ttsRes.headers.get('content-type') || 'audio/wav';
             if (audioBuf.length > 500) {
+              try {
+                const h = crypto.createHash('md5').update(`oolel_wo_${cleanText.toLowerCase()}`).digest('hex');
+                fs.writeFileSync(path.join(ttsCacheDir, `${h}.wav`), audioBuf);
+              } catch { /* ignore */ }
               res.setHeader('Content-Type', cType);
-              res.setHeader('Cache-Control', 'public, max-age=300');
-              res.setHeader('X-TTS-Cache', ttsRes.headers.get('x-tts-cache') || 'FALLBACK_WOLOF_POCKET_TTS');
+              res.setHeader('Cache-Control', 'public, max-age=86400');
+              res.setHeader('X-TTS-Cache', ttsRes.headers.get('x-tts-cache') || 'WOLOF_DAKAR_FEMALE_LOCAL');
               return res.send(audioBuf);
             }
           }
           if (attempt === 1) await new Promise((r) => setTimeout(r, 400));
         } catch (ttsErr) {
-          console.warn(`[TTS Wolof Fallback] Tentative ${attempt}/2 échouée :`, ttsErr.message);
+          console.warn(`[TTS Wolof Dakar Local] Tentative ${attempt}/2 échouée :`, ttsErr.message);
         }
       }
+
+      // Repli secondaire : Oolel-Voices uniquement si prompt féminin disponible (jamais voix masculine par défaut)
+      try {
+        const promptRef = await getOolelVoicePromptRef(false);
+        if (promptRef) {
+          const oolelBuf = await synthesizeOolelWolof(cleanText, false);
+          if (oolelBuf && oolelBuf.length > 1000) {
+            try {
+              const h = crypto.createHash('md5').update(`oolel_wo_${cleanText.toLowerCase()}`).digest('hex');
+              fs.writeFileSync(path.join(ttsCacheDir, `${h}.wav`), oolelBuf);
+            } catch { /* ignore */ }
+            res.setHeader('Content-Type', 'audio/wav');
+            res.setHeader('Cache-Control', 'public, max-age=86400');
+            res.setHeader('X-TTS-Cache', 'OOLEL_VOICES_DAKAR_FEMALE');
+            return res.send(oolelBuf);
+          }
+        }
+      } catch (oolelErr) {
+        console.warn('[TTS Oolel-Voices Fallback] Erreur :', oolelErr.message);
+      }
+
       return res.status(503).json({ error: 'Voix Wolof sénégalaise momentanément occupée, réessayez.' });
     }
 
