@@ -15,6 +15,26 @@ import ProIcon from '../components/ProIcon';
 // médecins, pharmaciens et agents pour vérifier instantanément une carte scannée
 // et exécuter les actions médicales directes (Garantie, Ordonnance, Télémédecine, Radios, Antécédents).
 
+const CARD_ACTIVATION_YOUTUBE_URL = 'https://www.youtube.com/shorts/8Q_54wrVxQQ';
+
+const shareActivationVideo = () => {
+  const shareText =
+    'Découvrez en vidéo comment activer votre carte de santé numérique SenMutuelles (CSU Sénégal) en moins de 30 secondes : ' +
+    CARD_ACTIVATION_YOUTUBE_URL +
+    ' | Plus d’infos sur https://senmutuelles.cloud';
+  if (typeof navigator !== 'undefined' && navigator.share) {
+    navigator.share({
+      title: 'Comment activer sa carte SenMutuelles (Vidéo)',
+      text: 'Regardez comment activer votre carte de santé SenMutuelles en 30 secondes et bénéficiez de 80 % à 100 % de prise en charge au Sénégal.',
+      url: CARD_ACTIVATION_YOUTUBE_URL,
+    }).catch(() => {});
+    return;
+  }
+  if (typeof window !== 'undefined') {
+    window.open('https://wa.me/?text=' + encodeURIComponent(shareText), '_blank', 'noopener,noreferrer');
+  }
+};
+
 export default function VerifyCard({ setView = null, citizenUser = null, setCitizenUser = null, portalMode = null, agentUser = null }) {
   const isSuperAdmin =
     portalMode === 'superadmin' ||
@@ -1944,6 +1964,89 @@ export default function VerifyCard({ setView = null, citizenUser = null, setCiti
           </div>
         </form>
 
+        {/* Encart vidéo tutoriel YouTube visible avant même la recherche de carte */}
+        <style>{`
+          @keyframes smYtPulse {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.45); transform: scale(1); }
+            50% { box-shadow: 0 0 0 8px rgba(220, 38, 38, 0); transform: scale(1.02); }
+          }
+          .sm-yt-cta-btn {
+            animation: smYtPulse 2.1s infinite;
+          }
+          .sm-yt-cta-btn:hover {
+            filter: brightness(1.06);
+          }
+        `}</style>
+        <div
+          className="mt-3 p-3 rounded-4 d-flex flex-wrap align-items-center justify-content-between gap-3"
+          style={{
+            background: 'linear-gradient(135deg, #fff1f2 0%, #fef2f2 55%, #ffffff 100%)',
+            border: '1.5px solid #fecaca',
+            borderRadius: '18px'
+          }}
+        >
+          <div style={{ flex: '1 1 220px', minWidth: 0 }}>
+            <div className="d-flex align-items-center gap-2 mb-1">
+              <span
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  width: '26px',
+                  height: '26px',
+                  borderRadius: '8px',
+                  background: '#dc2626',
+                  color: '#ffffff',
+                  flexShrink: 0
+                }}
+              >
+                <ProIcon name="play" size={14} color="#ffffff" fill="#ffffff" />
+              </span>
+              <span style={{ fontSize: '0.88rem', fontWeight: 800, color: '#991b1b', lineHeight: 1.25 }}>
+                Comment activer ma carte SenMutuelles ?
+              </span>
+            </div>
+            <div style={{ fontSize: '0.78rem', color: '#475569', lineHeight: 1.4 }}>
+              Regardez notre tutoriel vidéo rapide sur YouTube pour activer votre carte en 30 secondes et partagez-le avec vos proches.
+            </div>
+          </div>
+
+          <div className="d-flex flex-wrap align-items-center gap-2 flex-shrink-0">
+            <a
+              href={CARD_ACTIVATION_YOUTUBE_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn btn-sm fw-bold px-3 py-2 d-inline-flex align-items-center gap-2 text-decoration-none sm-yt-cta-btn"
+              style={{
+                background: '#dc2626',
+                color: '#ffffff',
+                borderRadius: '12px',
+                fontSize: '0.82rem',
+                border: 'none'
+              }}
+            >
+              <ProIcon name="play" size={14} color="#ffffff" fill="#ffffff" />
+              Voir la vidéo YouTube
+            </a>
+            <button
+              type="button"
+              onClick={shareActivationVideo}
+              className="btn btn-sm fw-bold px-3 py-2 d-inline-flex align-items-center gap-1"
+              style={{
+                background: '#ecfdf5',
+                color: '#047857',
+                border: '1px solid #a7f3d0',
+                borderRadius: '12px',
+                fontSize: '0.8rem'
+              }}
+              title="Partager la vidéo sur WhatsApp avec vos proches"
+            >
+              <ProIcon name="share" size={14} color="#047857" />
+              Partager
+            </button>
+          </div>
+        </div>
+
         {error && (
           <div className="alert alert-danger p-4 mt-4 mb-0 rounded-4 d-flex align-items-center shadow-sm" style={{ borderRadius: '18px' }}>
             <span className="fs-4 me-3"><ProIcon name="alert-triangle" color="#d97706" /></span>
@@ -2462,14 +2565,44 @@ export default function VerifyCard({ setView = null, citizenUser = null, setCiti
                 </span>
               </div>
 
-              <button
-                type="button"
-                className="btn btn-outline-secondary btn-sm fw-bold py-1.5 px-3 flex-shrink-0"
-                style={{ fontSize: '0.8rem', borderRadius: '12px', background: 'var(--bg-card)' }}
-                onClick={() => setShowAdModal(true)}
-              >
-                <ProIcon name="play" /> Vidéo
-              </button>
+              <div className="d-flex flex-wrap align-items-center gap-2 flex-shrink-0">
+                <a
+                  href={CARD_ACTIVATION_YOUTUBE_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn btn-sm fw-bold py-2 px-3 d-inline-flex align-items-center gap-2 text-decoration-none sm-yt-cta-btn"
+                  style={{
+                    fontSize: '0.8rem',
+                    borderRadius: '12px',
+                    background: '#dc2626',
+                    color: '#ffffff',
+                    border: 'none'
+                  }}
+                  title="Regarder la vidéo YouTube : comment activer ma carte SenMutuelles"
+                >
+                  <ProIcon name="play" size={14} color="#ffffff" fill="#ffffff" />
+                  Comment activer ma carte (Vidéo)
+                </a>
+                <button
+                  type="button"
+                  onClick={shareActivationVideo}
+                  className="btn btn-sm fw-bold py-2 px-2 d-inline-flex align-items-center gap-1"
+                  style={{
+                    fontSize: '0.78rem',
+                    borderRadius: '12px',
+                    background: '#ecfdf5',
+                    color: '#047857',
+                    border: '1px solid #a7f3d0'
+                  }}
+                  title="Partager la vidéo d'activation avec vos proches"
+                >
+                  <ProIcon name="share" size={14} color="#047857" />
+                  Partager
+                </button>
+              </div>
+            </div>
+            <div style={{ marginTop: '0.45rem', fontSize: '0.74rem', color: '#475569', fontWeight: 500 }}>
+              Cliquez sur le bouton rouge pour voir en vidéo comment activer votre carte et partagez-la à votre famille.
             </div>
           </div>
 
