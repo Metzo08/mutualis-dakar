@@ -3,6 +3,49 @@ import { createPortal } from 'react-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import ProIcon from '../components/ProIcon';
 
+const R2_SENMUTUELLES_BASE = 'https://pub-cbea0c5f532b4898a5a7a2466f837497.r2.dev';
+
+function resolveSenMutuellesMedia(src) {
+  if (!src || typeof src !== 'string') return `${R2_SENMUTUELLES_BASE}/csu_gallery_hero_real.png`;
+  if (/^https?:\/\//i.test(src) || src.startsWith('data:')) return src;
+  if (
+    src.startsWith('/galerie-diop-social/') ||
+    src.startsWith('/galerie-ville-dakar/') ||
+    src.startsWith('/structures-msd/') ||
+    src === '/csu_gallery_hero_real.png' ||
+    src === '/csu_claims_hero.png'
+  ) {
+    return `${R2_SENMUTUELLES_BASE}${src}`;
+  }
+  return src;
+}
+
+function getVideoMeta(url) {
+  if (!url || typeof url !== 'string') return null;
+  const trimmed = url.trim();
+  const ytMatch = trimmed.match(/(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/);
+  if (ytMatch) {
+    const id = ytMatch[1];
+    return {
+      platform: 'youtube',
+      label: 'Vidéo YouTube',
+      url: trimmed,
+      embedUrl: `https://www.youtube.com/embed/${id}?rel=0`,
+      thumbnail: `https://img.youtube.com/vi/${id}/hqdefault.jpg`
+    };
+  }
+  if (/linkedin\.com\/(posts|feed\/update|video)/i.test(trimmed)) {
+    return {
+      platform: 'linkedin',
+      label: 'Vidéo LinkedIn',
+      url: trimmed,
+      embedUrl: null,
+      thumbnail: null
+    };
+  }
+  return null;
+}
+
 export default function GalerieCSU({ lang, portalMode, agentUser }) {
   const queryClient = useQueryClient();
   const [filter, setFilter] = useState('all');
@@ -21,7 +64,8 @@ export default function GalerieCSU({ lang, portalMode, agentUser }) {
     date_fr: new Date().toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }),
     impact_fr: '',
     tags: 'CSU, Sénégal',
-    image: '/csu_claims_hero.png'
+    image: '/csu_claims_hero.png',
+    videoUrl: ''
   });
 
   const canManageGallery = portalMode === 'agent' && Boolean(agentUser);
@@ -31,6 +75,7 @@ export default function GalerieCSU({ lang, portalMode, agentUser }) {
       title: 'Galerie d\'activités de la CSU',
       subtitle: 'Retrouvez en images les actions menées sur le terrain, les centres de santé conventionnés et l\'impact de la Couverture Maladie Universelle à Dakar et au Sénégal.',
       filterAll: 'Tout',
+      filterVideos: 'Vidéos (YouTube & LinkedIn)',
       filterProg: 'Programmes spéciaux',
       filterClinic: 'Structures & soins',
       filterComm: 'Communautaire & enrôlement',
@@ -44,6 +89,7 @@ export default function GalerieCSU({ lang, portalMode, agentUser }) {
       title: 'Natalu liggéeyu CSU',
       subtitle: 'Xoolal liggéey bi nu def ci gox-gox yi, fajukaay yi nu bokkal ak njeuritou couverture maladie universelle ci Dakar ak ci Sénégal.',
       filterAll: 'Lépp',
+      filterVideos: 'Wideyoo (YouTube & LinkedIn)',
       filterProg: 'Përogaraam spécial',
       filterClinic: 'Fajukaay & fajj',
       filterComm: 'Mbindu ak mbooloo',
@@ -436,20 +482,46 @@ export default function GalerieCSU({ lang, portalMode, agentUser }) {
     : (Array.isArray(galleryRaw)
         ? (galleryRaw.length > 0 ? galleryRaw : defaultGalleryItems)
         : (galleryRaw?.data?.length > 0 ? galleryRaw.data : defaultGalleryItems));
-  const gallerySource = isPending ? [] : [...diopSocialCeremonyItems, ...villeDakarCeremonyItems, ...apiOrDefault];
-  const galleryItems = gallerySource.map(item => ({
-    id: item.id,
-    isFeaturedEvent: Boolean(item.isFeaturedEvent),
-    raw: item,
-    image: item.image,
-    category: item.category,
-    title: lang === 'fr' ? item.title_fr : item.title_wo,
-    description: lang === 'fr' ? item.description_fr : item.description_wo,
-    location: lang === 'fr' ? item.location_fr : item.location_wo,
-    date: lang === 'fr' ? item.date_fr : item.date_wo,
-    impact: lang === 'fr' ? item.impact_fr : item.impact_wo,
-    tags: Array.isArray(item.tags) ? item.tags : []
-  }));
+  const featuredVideoItems = [
+    {
+      id: 'video-activer-carte-youtube',
+      isFeaturedEvent: true,
+      category: 'videos',
+      videoUrl: 'https://www.youtube.com/shorts/8Q_54wrVxQQ',
+      image: 'https://img.youtube.com/vi/8Q_54wrVxQQ/hqdefault.jpg',
+      title_fr: 'Comment activer ma carte SenMutuelles ? (Tutoriel vidéo express)',
+      title_wo: 'Naka laay activé sama kàrtu SenMutuelles ? (Wideyoo YouTube)',
+      description_fr: 'Découvrez en moins de 30 secondes comment activer votre carte de santé numérique SenMutuelles, définir votre mot de passe personnel et accéder à votre espace assuré (prise en charge 80 % à 100 % dans les hôpitaux agréés et 50 % en pharmacie).',
+      description_wo: 'Xoolal ci 30 secondes naka ngay activé sa kàrtu SenMutuelles ci sa telefon ngir jot ci 80 % ba 100 % ci opitaal yi ak 50 % ci farmasi.',
+      location_fr: 'YouTube officiel SenMutuelles',
+      location_wo: 'YouTube officiel SenMutuelles',
+      date_fr: 'Tutoriel officiel',
+      date_wo: 'Tutoriel officiel',
+      impact_fr: 'Activation rapide en 30 secondes · Partageable sur WhatsApp',
+      impact_wo: 'Activation bu gaaw ci 30 secondes · Partager ci WhatsApp',
+      tags: ['YouTube', 'Tutoriel', 'Activation carte', 'CSU Sénégal']
+    }
+  ];
+
+  const gallerySource = isPending ? [] : [...featuredVideoItems, ...diopSocialCeremonyItems, ...villeDakarCeremonyItems, ...apiOrDefault];
+  const galleryItems = gallerySource.map(item => {
+    const vMeta = getVideoMeta(item.videoUrl || item.video_url || (typeof item.image === 'string' && /youtube\.com|youtu\.be|linkedin\.com/i.test(item.image) ? item.image : ''));
+    return {
+      id: item.id,
+      isFeaturedEvent: Boolean(item.isFeaturedEvent),
+      raw: item,
+      videoMeta: vMeta,
+      image: vMeta?.thumbnail && (!item.image || item.image === vMeta.url) ? vMeta.thumbnail : resolveSenMutuellesMedia(item.image),
+      localFallbackImage: item.image && item.image.startsWith('/') ? item.image : '/csu_gallery_hero_real.png',
+      category: vMeta && item.category !== 'videos' ? item.category : item.category,
+      title: lang === 'fr' ? item.title_fr : item.title_wo,
+      description: lang === 'fr' ? item.description_fr : item.description_wo,
+      location: lang === 'fr' ? item.location_fr : item.location_wo,
+      date: lang === 'fr' ? item.date_fr : item.date_wo,
+      impact: lang === 'fr' ? item.impact_fr : item.impact_wo,
+      tags: Array.isArray(item.tags) ? item.tags : []
+    };
+  });
 
   const openCreateModal = () => {
     setEditingItem(null);
@@ -564,9 +636,11 @@ export default function GalerieCSU({ lang, portalMode, agentUser }) {
     }
   };
 
-  const filteredItems = filter === 'all' 
-    ? galleryItems 
-    : galleryItems.filter(item => item.category === filter);
+  const filteredItems = filter === 'all'
+    ? galleryItems
+    : filter === 'videos'
+      ? galleryItems.filter(item => item.category === 'videos' || Boolean(item.videoMeta))
+      : galleryItems.filter(item => item.category === filter);
 
   return (
     <div className="gallery-view fade-in-up" style={{ padding: '1rem 0' }}>
@@ -621,6 +695,13 @@ export default function GalerieCSU({ lang, portalMode, agentUser }) {
           onClick={() => setFilter('all')}
         >
           {t.filterAll}
+        </button>
+        <button 
+          className={`dept-tab-btn ${filter === 'videos' ? 'active' : ''}`}
+          onClick={() => setFilter('videos')}
+          style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}
+        >
+          <ProIcon name="play" size={14} /> {t.filterVideos}
         </button>
         <button 
           className={`dept-tab-btn ${filter === 'programmes' ? 'active' : ''}`}
@@ -678,13 +759,44 @@ export default function GalerieCSU({ lang, portalMode, agentUser }) {
                 <img 
                   src={item.image} 
                   alt={item.title}
-                  onError={(e) => { e.target.onerror = null; e.target.src = '/csu_gallery_hero_real.png'; }}
+                  onError={(e) => {
+                    e.target.onerror = null;
+                    e.target.src = item.localFallbackImage || '/csu_gallery_hero_real.png';
+                  }}
                   loading={idx < 4 ? 'eager' : 'lazy'}
                   fetchPriority={idx < 4 ? 'high' : 'auto'}
                   style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: item.isFeaturedEvent ? 'center 20%' : 'center' }}
                 />
-              <span className="badge badge-info" style={{ position: 'absolute', top: '10px', right: '10px', backdropFilter: 'blur(4px)', background: 'rgba(59, 130, 246, 0.85)', color: '#fff' }}>
-                {item.category === 'programmes' ? 'Programme' : item.category === 'cliniques' ? 'Structure' : 'Ménage'}
+                {item.videoMeta && (
+                  <div
+                    style={{
+                      position: 'absolute',
+                      inset: 0,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      background: 'rgba(0, 0, 0, 0.25)'
+                    }}
+                  >
+                    <span
+                      style={{
+                        width: '54px',
+                        height: '54px',
+                        borderRadius: '50%',
+                        background: item.videoMeta.platform === 'youtube' ? '#dc2626' : '#0a66c2',
+                        color: '#ffffff',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        boxShadow: '0 8px 24px rgba(0,0,0,0.4)'
+                      }}
+                    >
+                      <ProIcon name="play" size={24} color="#ffffff" fill="#ffffff" />
+                    </span>
+                  </div>
+                )}
+              <span className="badge badge-info" style={{ position: 'absolute', top: '10px', right: '10px', backdropFilter: 'blur(4px)', background: item.videoMeta ? (item.videoMeta.platform === 'youtube' ? '#dc2626' : '#0a66c2') : 'rgba(59, 130, 246, 0.85)', color: '#fff' }}>
+                {item.videoMeta ? item.videoMeta.label : (item.category === 'programmes' ? 'Programme' : item.category === 'cliniques' ? 'Structure' : 'Ménage')}
               </span>
             </div>
 
@@ -917,7 +1029,7 @@ export default function GalerieCSU({ lang, portalMode, agentUser }) {
               maxHeight: '90vh',
               overflowY: 'auto'
             }}>
-              {/* Modal Left: Photo HD intégrale centrée (sans rogner) */}
+              {/* Modal Left: Vidéo YouTube intégrée OU Photo HD intégrale centrée */}
               <div style={{
                 display: 'flex',
                 alignItems: 'center',
@@ -929,19 +1041,35 @@ export default function GalerieCSU({ lang, portalMode, agentUser }) {
                 padding: '1rem',
                 overflow: 'hidden'
               }}>
-                <img 
-                  src={selectedItem.image} 
-                  alt={selectedItem.title}
-                  onError={(e) => { e.target.onerror = null; e.target.src = '/csu_gallery_hero_real.png'; }}
-                  style={{
-                    maxWidth: '100%',
-                    maxHeight: '520px',
-                    objectFit: 'contain',
-                    borderRadius: '12px',
-                    boxShadow: '0 8px 30px rgba(0,0,0,0.5)',
-                    display: 'block'
-                  }}
-                />
+                {selectedItem.videoMeta?.embedUrl ? (
+                  <iframe
+                    src={selectedItem.videoMeta.embedUrl}
+                    title={selectedItem.title}
+                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                    allowFullScreen
+                    style={{
+                      width: '100%',
+                      height: '440px',
+                      border: 'none',
+                      borderRadius: '12px',
+                      boxShadow: '0 8px 30px rgba(0,0,0,0.5)'
+                    }}
+                  />
+                ) : (
+                  <img 
+                    src={selectedItem.image} 
+                    alt={selectedItem.title}
+                    onError={(e) => { e.target.onerror = null; e.target.src = selectedItem.localFallbackImage || '/csu_gallery_hero_real.png'; }}
+                    style={{
+                      maxWidth: '100%',
+                      maxHeight: '520px',
+                      objectFit: 'contain',
+                      borderRadius: '12px',
+                      boxShadow: '0 8px 30px rgba(0,0,0,0.5)',
+                      display: 'block'
+                    }}
+                  />
+                )}
               </div>
 
               {/* Modal Right: Informations détaillées et texte lisible */}
@@ -990,7 +1118,29 @@ export default function GalerieCSU({ lang, portalMode, agentUser }) {
                   </div>
                 </div>
 
-                <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '1.75rem' }}>
+                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.65rem', flexWrap: 'wrap', marginTop: '1.75rem' }}>
+                  {selectedItem.videoMeta && (
+                    <a
+                      href={selectedItem.videoMeta.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      style={{
+                        background: selectedItem.videoMeta.platform === 'youtube' ? '#dc2626' : '#0a66c2',
+                        color: '#ffffff',
+                        textDecoration: 'none',
+                        borderRadius: '12px',
+                        padding: '0.6rem 1.2rem',
+                        fontWeight: '800',
+                        fontSize: '0.86rem',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '0.4rem'
+                      }}
+                    >
+                      <ProIcon name="play" size={14} color="#ffffff" fill="#ffffff" />
+                      {selectedItem.videoMeta.platform === 'youtube' ? 'Ouvrir sur YouTube' : 'Ouvrir sur LinkedIn'}
+                    </a>
+                  )}
                   <button 
                     type="button"
                     style={{ background: '#059669', color: '#ffffff', border: 'none', borderRadius: '12px', padding: '0.6rem 1.4rem', fontWeight: '800', fontSize: '0.9rem', cursor: 'pointer', boxShadow: '0 4px 12px rgba(5,150,105,0.3)' }}
