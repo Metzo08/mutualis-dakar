@@ -536,7 +536,8 @@ export default function GalerieCSU({ lang, portalMode, agentUser }) {
       date_fr: new Date().toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }),
       impact_fr: '',
       tags: 'CSU, Sénégal',
-      image: '/csu_claims_hero.png'
+      image: '/csu_claims_hero.png',
+      videoUrl: ''
     });
     setShowEditor(true);
   };
@@ -556,7 +557,8 @@ export default function GalerieCSU({ lang, portalMode, agentUser }) {
       date_fr: raw.date_fr || item.date || '',
       impact_fr: raw.impact_fr || item.impact || '',
       tags: Array.isArray(raw.tags) ? raw.tags.join(', ') : 'CSU, Sénégal',
-      image: raw.image || '/csu_claims_hero.png'
+      image: raw.image || '/csu_claims_hero.png',
+      videoUrl: raw.videoUrl || raw.video_url || ''
     });
     setShowEditor(true);
   };
@@ -892,6 +894,7 @@ export default function GalerieCSU({ lang, portalMode, agentUser }) {
                 <div className="form-group" style={{ margin: 0 }}>
                   <label className="form-label">Catégorie</label>
                   <select className="form-control" value={formData.category} onChange={(e) => setFormData({ ...formData, category: e.target.value })}>
+                    <option value="videos">Vidéos (YouTube & LinkedIn)</option>
                     <option value="programmes">Programmes spéciaux</option>
                     <option value="cliniques">Structures & soins</option>
                     <option value="communautaire">Communautaire & enrôlement</option>
@@ -925,7 +928,27 @@ export default function GalerieCSU({ lang, portalMode, agentUser }) {
               </div>
 
               <div className="form-group" style={{ margin: 0 }}>
-                <label className="form-label">Photo (Téléverser une image ou saisir une URL)</label>
+                <label className="form-label">Lien vidéo YouTube ou LinkedIn (optionnel)</label>
+                <input
+                  type="url"
+                  className="form-control"
+                  value={formData.videoUrl || ''}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    const meta = getVideoMeta(v);
+                    setFormData((prev) => ({
+                      ...prev,
+                      videoUrl: v,
+                      category: meta ? 'videos' : prev.category,
+                      image: meta?.thumbnail && (!prev.image || prev.image === '/csu_claims_hero.png') ? meta.thumbnail : prev.image
+                    }));
+                  }}
+                  placeholder="https://www.youtube.com/shorts/... ou https://www.linkedin.com/posts/..."
+                />
+              </div>
+
+              <div className="form-group" style={{ margin: 0 }}>
+                <label className="form-label">Photo (Téléverser une image ou saisir une URL Cloudflare R2)</label>
                 <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center', flexWrap: 'wrap' }}>
                   <input type="file" accept="image/*" onChange={handleImageUpload} style={{ fontSize: '0.85rem' }} />
                   <input type="text" className="form-control" style={{ flex: 1, minWidth: '200px' }} value={formData.image} onChange={(e) => setFormData({ ...formData, image: e.target.value })} placeholder="/csu_claims_hero.png ou https://..." />
