@@ -2601,6 +2601,41 @@ async function synthesizeOolelWolof(cleanText, retryWithoutPrompt = false) {
   return audioBuf;
 }
 
+// Compression audio ultra-légère pour données mobiles (3G/4G Sénégal) :
+// Un WAV 24 kHz de 500-950 Ko devient un MP3 32 kbps mono de ~25-45 Ko (20x plus léger).
+function compressWavToMp3(wavBuf) {
+  return new Promise((resolve) => {
+    try {
+      const { spawn } = require('child_process');
+      const ff = spawn('ffmpeg', [
+        '-hide_banner', '-loglevel', 'error',
+        '-f', 'wav', '-i', 'pipe:0',
+        '-ac', '1', '-ar', '22050', '-b:a', '32k',
+        '-f', 'mp3', 'pipe:1'
+      ]);
+      const chunks = [];
+      const timer = setTimeout(() => {
+        try { ff.kill('SIGKILL'); } catch {}
+        resolve(null);
+      }, 6000);
+      ff.stdout.on('data', (c) => chunks.push(c));
+      ff.on('error', () => { clearTimeout(timer); resolve(null); });
+      ff.on('close', (code) => {
+        clearTimeout(timer);
+        if (code === 0 && chunks.length > 0) {
+          const out = Buffer.concat(chunks);
+          return resolve(out.length > 500 ? out : null);
+        }
+        resolve(null);
+      });
+      ff.stdin.on('error', () => {});
+      ff.stdin.end(wavBuf);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
 async function handleTtsRequest(req, res) {
   try {
     const text = req.query.text || req.body?.text;
@@ -2630,19 +2665,32 @@ async function handleTtsRequest(req, res) {
 
     for (const k of candidateKeys) {
       const h = crypto.createHash('md5').update(k).digest('hex');
+      const mp3File = path.join(ttsCacheDir, h + '.mp3');
+      if (fs.existsSync(mp3File) && fs.statSync(mp3File).size > 500) {
+        res.setHeader('Content-Type', 'audio/mpeg');
+        res.setHeader('Cache-Control', 'public, max-age=86400');
+        res.setHeader('X-TTS-Cache', isWolof ? 'HIT_ZAHARA_DAKAR_MP3' : 'HIT_MP3');
+        return res.sendFile(mp3File);
+      }
       const wavFile = path.join(ttsCacheDir, h + '.wav');
       if (fs.existsSync(wavFile) && fs.statSync(wavFile).size > 1000) {
+        if (isWolof) {
+          // Compresse une seule fois le WAV cloné en MP3 32 kbps (~30 Ko) pour téléchargement instantané en 3G/4G
+          try {
+            const wavBuf = fs.readFileSync(wavFile);
+            const mp3Buf = await compressWavToMp3(wavBuf);
+            if (mp3Buf) {
+              try { fs.writeFileSync(mp3File, mp3Buf); } catch { /* ignore */ }
+              res.setHeader('Content-Type', 'audio/mpeg');
+              res.setHeader('Cache-Control', 'public, max-age=86400');
+              res.setHeader('X-TTS-Cache', 'HIT_ZAHARA_DAKAR_MP3_TRANSCODED');
+              return res.send(mp3Buf);
+            }
+          } catch { /* fallback WAV */ }
+        }
         res.setHeader('Content-Type', 'audio/wav');
         res.setHeader('X-TTS-Cache', isWolof ? 'HIT_OOLEL_WOLOF_WAV' : 'HIT_WAV');
         return res.sendFile(wavFile);
-      }
-      if (!isWolof) {
-        const mp3File = path.join(ttsCacheDir, h + '.mp3');
-        if (fs.existsSync(mp3File) && fs.statSync(mp3File).size > 1000) {
-          res.setHeader('Content-Type', 'audio/mpeg');
-          res.setHeader('X-TTS-Cache', 'HIT_MP3');
-          return res.sendFile(mp3File);
-        }
       }
     }
 
@@ -2662,10 +2710,16 @@ async function handleTtsRequest(req, res) {
             const audioBuf = Buffer.from(await ttsRes.arrayBuffer());
             const cType = ttsRes.headers.get('content-type') || 'audio/wav';
             if (audioBuf.length > 500) {
-              try {
-                const h = crypto.createHash('md5').update(`oolel_wo_${cleanText.toLowerCase()}`).digest('hex');
-                fs.writeFileSync(path.join(ttsCacheDir, `${h}.wav`), audioBuf);
-              } catch { /* ignore */ }
+              const h = crypto.createHash('md5').update(`oolel_wo_${cleanText.toLowerCase()}`).digest('hex');
+              const mp3Buf = await compressWavToMp3(audioBuf);
+              if (mp3Buf) {
+                try { fs.writeFileSync(path.join(ttsCacheDir, `${h}.mp3`), mp3Buf); } catch { /* ignore */ }
+                res.setHeader('Content-Type', 'audio/mpeg');
+                res.setHeader('Cache-Control', 'public, max-age=86400');
+                res.setHeader('X-TTS-Cache', 'WOLOF_DAKAR_MP3_32K');
+                return res.send(mp3Buf);
+              }
+              try { fs.writeFileSync(path.join(ttsCacheDir, `${h}.wav`), audioBuf); } catch { /* ignore */ }
               res.setHeader('Content-Type', cType);
               res.setHeader('Cache-Control', 'public, max-age=86400');
               res.setHeader('X-TTS-Cache', ttsRes.headers.get('x-tts-cache') || 'WOLOF_DAKAR_FEMALE_LOCAL');

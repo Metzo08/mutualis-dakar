@@ -41,7 +41,7 @@ FROM node:22-bookworm-slim AS runtime
 # tini : PID 1 propre ; python3 + edge-tts >= 7.3.1 : voix neuronale quasi-humaine
 # Microsoft Edge Neural (fr-FR-VivienneMultilingualNeural / Denise) pour Zahara FR & Wolof.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends tini ca-certificates python3 python3-pip \
+    && apt-get install -y --no-install-recommends tini ca-certificates python3 python3-pip ffmpeg \
     && pip3 install --no-cache-dir --break-system-packages "edge-tts>=7.3.1" \
     && rm -rf /var/lib/apt/lists/*
 

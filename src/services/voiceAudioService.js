@@ -41,6 +41,9 @@ let currentSpeechSeq = 0;
 // déverrouillé pour toutes les lectures futures : on en garde un seul.
 let sharedAudioEl = null;
 let audioUnlocked = false;
+let currentBlobUrl = null;
+let pendingBlockedBlobUrl = null;
+let pendingBlockedCallbacks = { onStart: null, onEnd: null };
 
 // Référence forte à l'utterance en cours : sans elle, le garbage collector
 // peut la collecter en cours de lecture et couper le son (bug connu Chrome).
@@ -52,8 +55,34 @@ function getSharedAudioEl() {
   if (!sharedAudioEl) {
     sharedAudioEl = new Audio();
     sharedAudioEl.preload = 'auto';
+    sharedAudioEl.playsInline = true;
+    try { sharedAudioEl.setAttribute('playsinline', 'true'); } catch {}
   }
   return sharedAudioEl;
+}
+
+export function replayPendingMobileAudio() {
+  if (!pendingBlockedBlobUrl) return false;
+  try {
+    const el = getSharedAudioEl();
+    const url = pendingBlockedBlobUrl;
+    const { onStart, onEnd } = pendingBlockedCallbacks;
+    pendingBlockedBlobUrl = null;
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('zahara-audio-blocked', { detail: { blocked: false } }));
+    }
+    el.src = url;
+    el.volume = 1;
+    el.muted = false;
+    currentAudio = el;
+    el.onplay = () => { if (onStart) onStart(); };
+    el.onended = () => { if (onEnd) onEnd(); };
+    el.onerror = () => { if (onEnd) onEnd(); };
+    el.play().catch(() => { if (onEnd) onEnd(); });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -139,22 +168,29 @@ export function playMedicalChime() {
 export function stopAllVoicePlayback() {
   currentSpeechSeq++; // Invalide tout callback en attente
   activeUtterance = null; // Libère la référence anti-GC
+  pendingBlockedBlobUrl = null;
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('zahara-audio-blocked', { detail: { blocked: false } }));
+  }
   if (currentAudio) {
     try {
       currentAudio.pause();
-      currentAudio.removeAttribute('src');
-      currentAudio.load();
       currentAudio.onended = null;
       currentAudio.onerror = null;
-    // eslint-disable-next-line no-unused-vars -- nettoyage de l'audio en cours best-effort : le flux est abandonné dans tous les cas.
-    } catch (e) {}
+      currentAudio.onplay = null;
+      // NE PAS appeler currentAudio.load() avec un src vide : sur iOS/Android
+      // cela révoque le déverrouillage autoplay de l'élément audio partagé !
+    } catch {}
     currentAudio = null;
+  }
+  if (currentBlobUrl) {
+    try { URL.revokeObjectURL(currentBlobUrl); } catch {}
+    currentBlobUrl = null;
   }
   if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
     try {
       window.speechSynthesis.cancel();
-    // eslint-disable-next-line no-unused-vars -- cancel() peut échouer si le moteur vocal est déjà arrêté.
-    } catch (e) {}
+    } catch {}
   }
 }
 
@@ -173,13 +209,48 @@ async function speakViaBackendTTS(text, provider, lang, seqId, onStart, onEnd) {
   try {
     if (seqId !== currentSpeechSeq) return false;
     const url = `${TTS_BACKEND_URL}?text=${encodeURIComponent(text)}&provider=${encodeURIComponent(provider)}&lang=${encodeURIComponent(lang || 'fr')}`;
-    // Élément audio PERSISTANT réutilisé : s'il a été déverrouillé par un clic
-    // (primeAudioPlayback), la lecture est autorisée même sans activation
-    // utilisateur récente (politique autoplay de Chrome).
+
+    // Téléchargement résilient via fetch() + Blob + 1 tentative de réessai automatique
+    // (fiable sur données mobiles 3G/4G instables au Sénégal, sans requêtes Range cassées).
+    const isWolof = (lang === 'wo' || lang === 'wolof');
+    const fetchTimeoutMs = isWolof ? 28000 : 14000;
+    let audioBlob = null;
+
+    for (let attempt = 1; attempt <= 2; attempt += 1) {
+      if (seqId !== currentSpeechSeq) return false;
+      const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timer = ctrl ? setTimeout(() => ctrl.abort(), fetchTimeoutMs) : null;
+      try {
+        const res = await fetch(url, { signal: ctrl ? ctrl.signal : undefined });
+        if (timer) clearTimeout(timer);
+        if (res.ok) {
+          const blob = await res.blob();
+          if (blob && blob.size > 400) {
+            audioBlob = blob;
+            break;
+          }
+        }
+      } catch (fetchErr) {
+        if (timer) clearTimeout(timer);
+        console.warn(`[TTS Mobile Fetch] Tentative ${attempt}/2 échouée :`, fetchErr && fetchErr.message ? fetchErr.message : fetchErr);
+      }
+      if (attempt === 1 && seqId === currentSpeechSeq) {
+        await new Promise((r) => setTimeout(r, 450));
+      }
+    }
+
+    if (!audioBlob || seqId !== currentSpeechSeq) return false;
+
+    const blobUrl = URL.createObjectURL(audioBlob);
+    if (currentBlobUrl) {
+      try { URL.revokeObjectURL(currentBlobUrl); } catch {}
+    }
+    currentBlobUrl = blobUrl;
+
     const audio = getSharedAudioEl();
     audio.volume = 1;
     audio.muted = false;
-    audio.src = url;
+    audio.src = blobUrl;
     currentAudio = audio;
 
     return new Promise((resolve) => {
@@ -193,10 +264,7 @@ async function speakViaBackendTTS(text, provider, lang, seqId, onStart, onEnd) {
         if (startWatchdog) clearTimeout(startWatchdog);
         if (currentAudio === audio) {
           if (!ok) {
-            // Échec de démarrage : on interrompt vraiment le flux pour ne
-            // jamais laisser un audio orphelin jouer en arrière-plan.
-            // eslint-disable-next-line no-unused-vars -- nettoyage réel du flux best-effort : le watchdog ne doit jamais laisser d'audio orphelin.
-            try { audio.pause(); audio.removeAttribute('src'); audio.load(); } catch (e) {}
+            try { audio.pause(); } catch {}
           }
           currentAudio = null;
         }
@@ -204,11 +272,9 @@ async function speakViaBackendTTS(text, provider, lang, seqId, onStart, onEnd) {
         resolve(ok);
       };
 
-      // Watchdog de DÉMARRAGE uniquement (jamais pendant la lecture)
-      const timeoutMs = (lang === 'wo' || lang === 'wolof') ? 22000 : 8000;
       startWatchdog = setTimeout(() => {
         if (!started) finish(false);
-      }, timeoutMs);
+      }, 10000);
 
       audio.onplay = () => {
         started = true;
@@ -219,12 +285,22 @@ async function speakViaBackendTTS(text, provider, lang, seqId, onStart, onEnd) {
       audio.onerror = () => finish(false);
 
       audio.play().catch((err) => {
-        console.warn(`[TTS] Lecture bloquée pour ${provider}:`, err && err.name ? err.name : err);
+        const errName = err && err.name ? err.name : String(err);
+        console.warn(`[TTS] Lecture bloquée sur mobile (${provider}):`, errName);
+        if (errName === 'NotAllowedError' && seqId === currentSpeechSeq) {
+          // Audio déjà téléchargé en mémoire : on propose un clic instantané « Écouter »
+          pendingBlockedBlobUrl = blobUrl;
+          pendingBlockedCallbacks = { onStart, onEnd };
+          if (typeof window !== 'undefined') {
+            window.dispatchEvent(new CustomEvent('zahara-audio-blocked', { detail: { blocked: true } }));
+          }
+          finish(true);
+          return;
+        }
         finish(false);
       });
     });
-  // eslint-disable-next-line no-unused-vars -- échec TTS serveur : on retourne false pour déclencher le repli navigateur.
-  } catch (e) {
+  } catch {
     return false;
   }
 }

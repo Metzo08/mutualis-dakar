@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { isWolofText, cleanTextForTTS, decodeWolofSpeechInput, looksLikeMisheardWolof } from '../utils/phonetics';
-import { speakCleanText, stopAllVoicePlayback, primeAudioPlayback } from '../services/voiceAudioService';
+import { speakCleanText, stopAllVoicePlayback, primeAudioPlayback, replayPendingMobileAudio } from '../services/voiceAudioService';
 import VoiceCloudOrb from './VoiceCloudOrb';
 import ProIcon from './ProIcon';
 
@@ -49,8 +49,18 @@ export default function ChatbotWidget({ lang, setView }) {
   const [voiceEnabled, setVoiceEnabled] = useState(true);
   const [hasNewMessage, setHasNewMessage] = useState(false);
   const [micFeedback, setMicFeedback] = useState('');
+  const [audioTapNeeded, setAudioTapNeeded] = useState(false);
   const [recordingSeconds, setRecordingSeconds] = useState(0);
   const recTimerRef = useRef(null);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const onAudioBlocked = (evt) => {
+      setAudioTapNeeded(Boolean(evt?.detail?.blocked));
+    };
+    window.addEventListener('zahara-audio-blocked', onAudioBlocked);
+    return () => window.removeEventListener('zahara-audio-blocked', onAudioBlocked);
+  }, []);
 
   // Mode d'interaction : sur mobile par défaut 'text' pour afficher d'emblée le champ + message d'accueil sans blocage micro
   const [interactionMode, setInteractionMode] = useState(() => (typeof window !== 'undefined' && window.innerWidth <= 768 ? 'text' : 'voice'));
@@ -1015,7 +1025,32 @@ export default function ChatbotWidget({ lang, setView }) {
                 )}
                 {lastBotReply ? (
                   <div>
-                    <strong style={{ color: '#34d399' }}><ProIcon name="status-green" color="#10b981" fill="#10b981" size={10} /> Zahara :</strong> {lastBotReply}
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', marginBottom: '0.2rem' }}>
+                      <strong style={{ color: '#34d399' }}><ProIcon name="status-green" color="#10b981" fill="#10b981" size={10} /> Zahara :</strong>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAudioTapNeeded(false);
+                          speakText(lastBotReply);
+                        }}
+                        style={{
+                          background: 'rgba(16, 185, 129, 0.16)',
+                          border: '1px solid rgba(52, 211, 153, 0.4)',
+                          borderRadius: '999px',
+                          color: '#a7f3d0',
+                          fontSize: '0.68rem',
+                          fontWeight: '600',
+                          padding: '0.15rem 0.55rem',
+                          cursor: 'pointer',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '0.25rem'
+                        }}
+                      >
+                        <ProIcon name="volume" size={11} color="#34d399" /> {chatLang === 'wo' ? 'Déggal' : 'Écouter'}
+                      </button>
+                    </div>
+                    {lastBotReply}
                   </div>
                 ) : (
                   <span style={{ color: '#64748b', fontStyle: 'italic' }}>
@@ -1033,8 +1068,30 @@ export default function ChatbotWidget({ lang, setView }) {
                 {messages.map((m, idx) => (
                   <div key={idx} style={{ alignSelf: m.sender === 'user' ? 'flex-end' : 'flex-start', maxWidth: '88%' }}>
                     {m.sender === 'bot' && (
-                      <div style={{ fontSize: '0.72rem', color: '#34d399', fontWeight: 'bold', marginBottom: '2px' }}>
-                        Zahara <ProIcon name="senegal-flag" />
+                      <div style={{ fontSize: '0.72rem', color: '#34d399', fontWeight: 'bold', marginBottom: '3px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
+                        <span>Zahara <ProIcon name="senegal-flag" /></span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setAudioTapNeeded(false);
+                            speakText(m.text);
+                          }}
+                          style={{
+                            background: 'rgba(16, 185, 129, 0.14)',
+                            border: '1px solid rgba(52, 211, 153, 0.35)',
+                            borderRadius: '999px',
+                            color: '#a7f3d0',
+                            fontSize: '0.66rem',
+                            fontWeight: '600',
+                            padding: '0.12rem 0.5rem',
+                            cursor: 'pointer',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '0.25rem'
+                          }}
+                        >
+                          <ProIcon name="volume" size={11} color="#34d399" /> {chatLang === 'wo' ? 'Déggal' : 'Écouter'}
+                        </button>
                       </div>
                     )}
                     <div 
@@ -1098,6 +1155,48 @@ export default function ChatbotWidget({ lang, setView }) {
                   <ProIcon name="arrow-right" />
                 </button>
               </form>
+            </div>
+          )}
+
+          {audioTapNeeded && (
+            <div
+              style={{
+                padding: '0.45rem 0.9rem',
+                background: 'rgba(6, 78, 59, 0.92)',
+                borderTop: '1px solid rgba(52, 211, 153, 0.45)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center'
+              }}
+            >
+              <button
+                type="button"
+                onClick={async () => {
+                  setAudioTapNeeded(false);
+                  const played = await replayPendingMobileAudio();
+                  if (!played && lastBotReply) {
+                    speakText(lastBotReply);
+                  }
+                }}
+                style={{
+                  width: '100%',
+                  borderRadius: '10px',
+                  padding: '0.5rem 0.85rem',
+                  background: '#10b981',
+                  border: 'none',
+                  color: '#ffffff',
+                  fontSize: '0.8rem',
+                  fontWeight: '700',
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '0.45rem'
+                }}
+              >
+                <ProIcon name="volume" size={15} color="#ffffff" />
+                {chatLang === 'wo' ? 'Bësal fii ngir dégg baat bi (Zahara)' : 'Appuyer ici pour écouter la réponse'}
+              </button>
             </div>
           )}
 
