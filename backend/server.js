@@ -1740,128 +1740,117 @@ async function resolveChatbotReply({ message, lang, history, isVoiceInput, whisp
     return { response: dateReply, replyLang: targetLang };
   }
 
-  // ── REPLI HORS-LIGNE UNIQUEMENT (si aucune clé Gemini/Groq n'est configurée) ──
+  // ── ROUTAGE PRIORITAIRE VOIX DAKAROISE AUTHENTIQUE (XTTS-v2 CLONÉ EN CACHE VPS) ──
+  // Tant qu'un GPU Modal externe (ZAHARA_MODAL_TTS_URL) n'est pas actif, toutes les questions
+  // Wolof CSU courantes utilisent les réponses exactes pré-clonées avec la vraie locutrice
+  // dakaroise (muhamadul/xtts-v2-wolof) : 0 ms de latence, MP3 32 kbps (~35 Ko), 100 % accent de Dakar.
   const cleanW = lowMsg.replace(/[^a-z0-9àéèëñâôîûç\s'-]/gi, ' ').trim();
-  if (speaksWolof && !(process.env.GEMINI_API_KEY || process.env.GROQ_API_KEY)) {
-    // 1. Confirmation maîtrise du Wolof (inclut les variantes phonétiques Whisper ex: "degi nga waraf")
+  const useCachedDakarVoice = speaksWolof && !(process.env.ZAHARA_MODAL_TTS_URL || '').trim();
+  if (useCachedDakarVoice) {
+    // 1. Confirmation maîtrise du Wolof
     if (/(dingawolof|d[ée]gg\s+nga\s+wolof|degg\s+nga\s+wolof|degi\s+nga\s+(wolof|waraf|olof)|degu\s+moulof|ndegu\s+moulof|pakou\s+wolof|digging\s+the\s+wall\s+of|parle[sz]?[- ]?tu?\s+wolof|m[eë]n\s+nga\s+wax\s+wolof|waxal\s+wolof)/i.test(cleanW)) {
       return {
-        response: "Waaw, dégg naa wolof bu baax ! Man la Zahara, sa conseillère ci SenMutuelles. Wax ma li nga bëgg xam ci mutuelle bi, tarifs yi, hôpitaux yi, pharmacie walla maternité.",
+        response: "Waaw, dégg naa wolof bu baax ! Man la Saara ci Sèn Mutuwèl. Laaj ma ci fay gi, CSU, jiggéen ju ëmb, opitaal yi walla garab ci farmasi !",
         decodedText: "Dégg nga wolof bu baax ?",
         replyLang: 'wo'
       };
     }
-    // 2. IPM vs Mutuelle communautaire (CSU / CMU)
-    if (/\bipm\b|pr[ée]voyance|entreprise|salari[ée]|ligg[ée]eykat/i.test(cleanW)) {
-      return {
-        response: "IPM mooy couverture maladie bu liggéeykatu entreprises yi. Soo nekkul ci IPM, mutuelle de santé communautaire (CSU walla CMU) ci SenMutuelles dafa ubbiku ci ñépp ci 4 500 FCFA rekk ci at mi, ak prise en charge 80 % ba 100 % ci hôpitaux yi.",
-        replyLang: 'wo'
-      };
-    }
-    // 3. Femme enceinte & Maternité (100 % gratuit)
+    // 2. Femme enceinte & Maternité (100 % gratuit)
     if (/(maternit|accouchement|\bjur\b|\bw[eë]sin|wessine|\bëmb\b|\beumb\b|\bomba\b|enceinte|\bcpn\b|vaccin|nourrisson|\bbebe\b|\bb[ée]b[ée]\b|\bliir\b)/i.test(cleanW)) {
       return {
-        response: "Jigéen bu ëmb boo bokkee ci mutuelle bi, sa suivi grossesse ak sa wësin lépp 100 % gratuit la, doo fay dara. CPN yi, kit d'accouchement bi, fer ak vaccins xale bi yépp 0 FCFA lañu.",
+        response: "Jiggéen ju ëmb boo amee sa kàrtu CSU, lépp ci seetlu ak wësin téeméer ci téeméer dara la, doo fay dara ! Soo amagul kàrt, binduwal ci juróom-ñeenti téeméer (4 500 FCFA) ci at mi rekk.",
         replyLang: 'wo'
       };
     }
-    // 4. Carte perdue / code PIN oublié
-    if (/(r[ée]er|\brer\b|perdu|\bpin\b|code\s+d[' ]?acc|mot\s+de\s+passe|oubli[ée]|fatte)/i.test(cleanW)) {
+    // 3. Carte bloquée / suspendue (10 500 FCFA)
+    if (/(suspend|bloqu|d[ée]bloqu|regular|r[ée]gular|t[eë]j|10\s*500|10500)/i.test(cleanW)) {
       return {
-        response: "Amul benn jafe-jafe. Soo fattee sa code d'accès walla sa carte réer, jokkool ak agent MSD bu sa mutuelle ngir mu jox la code temporaire 24 h walla mu rééditer sa carte QR ci saa si.",
+        response: "Boo amee kàrt buñu tëj, mën nga ko ubbiwaat ci ñaari junni ak téeméer ci dërëm (10 500 FCFA) ci Weew walla Oraas Moni ngir say droits dellusi léegi.",
         replyLang: 'wo'
       };
     }
-    // 5. Réactivation carte suspendue
-    if (/(suspend|bloqu|d[ée]bloqu|regular|r[ée]gular|10\s*500|10500)/i.test(cleanW)) {
-      return {
-        response: "Boo amee carte bu suspendu, mën nga ko régulariser ci 10 500 FCFA ci Wave walla Orange Money ngir say droits dellusi ci saa si.",
-        replyLang: 'wo'
-      };
-    }
-    // 6. Élèves & Daaras
+    // 4. Élèves & Daaras (1 000 FCFA)
     if (/(eleve|[ée]l[èe]ve|daara|talibe|talib[ée]|ecole|[ée]cole|ndongo)/i.test(cleanW)) {
       return {
-        response: "CSU élèves ak daaras 1 000 FCFA rekk la ci at mi ngir ndongo bu nekk am couverture maladie bu mat.",
+        response: "CSU ndongo yi ak daara yi ñaari téeméer (1 000 FCFA) rekk la ci at mi ngir ndongo bu nekk.",
         replyLang: 'wo'
       };
     }
-    // 7. Parrainage solidaire
-    if (/(parrain|parrenaj|d[ée]muni|solidaire)/i.test(cleanW)) {
+    // 5. Parrainage solidaire
+    if (/(parrain|parrenaj|d[ée]muni|solidaire|n[ée]ew\s+doole)/i.test(cleanW)) {
       return {
-        response: "Parrainage solidaire bi juróom-ñeenti téeméer (4 500 FCFA) la ci at mi ngir nga mën a fayal mituwèl nit bu néew doole ci Sénégal.",
+        response: "Parrainage solidaire bi juróom-ñeenti téeméer (4 500 FCFA) la ci at mi ngir may nit bu néew doole kàrtu wér-gi-yaram ci Ndakaaru.",
         replyLang: 'wo'
       };
     }
-    // 8. Télémédecine
+    // 6. Télémédecine
     if (/(telemed|t[ée]l[ée]m[ée]d|video|vid[ée]o|wideo|visio|t[ée]l[ée]consult)/i.test(cleanW)) {
       return {
-        response: "Télémédecine bi dafay jokkoo ak doktoor agréé ci vidéo HD. Doktoor bi mën na la bindal ordonnance numérique ci saa si.",
+        response: "Waxtaan ak doktoor ci wideo dafay jokkoo ak doktoor bu am xam-xam ci sa telefon, mu seet la te yónnee la sa kayitu garab ci saa si.",
         replyLang: 'wo'
       };
     }
-    // 9. Pharmacie & Médicaments
-    if (/(pharmacie|farmasi|garab|garap|ordonnance|ordonans|bon\s+de\s+commande|m[ée]dicament|officine)/i.test(cleanW) && !/(garde.*dakar|nuit)/i.test(cleanW)) {
+    // 7. Médicaments exclus / vitamines / est-ce que tous les médicaments sont pris en charge
+    if (/(vitamine|garab\s+y[ée]pp|tous\s+les\s+m[ée]dic|exclu|du\s+garab)/i.test(cleanW)) {
       return {
-        response: "Ci pharmacie agréée, bon de commande bi (48 h) dafay fay genn-wàll bi (50 %) ci garab génériques essentiels yi nekk ci sa ordonnance. Pharmacien bi day scanner sa carte QR rekk.",
+        response: "Déedéet, du garab yépp. Garab génériques yu am solo yi nekk ci ordonnance bi rekk lañuy fay genn-wàll bi. Vitamines walla garab yu dul yu jëfandikoo wér-gi-yaram duñu bokk.",
         replyLang: 'wo'
       };
     }
-    // 10. Hôpitaux, Prise en charge, Lettre de garantie, Maladie / Fièvre
-    if (/(prise\s+en\s+charge|lettre\s+de\s+garantie|garantie|fajukaay|fadjoukay|\bfaju\b|fadjou|h[ôo]pit(al|aux)|opit(aal|al)|lopital|feebar|febar|malade|\bfann\b|principal|dantec|abass|dalal\s*jamm|chirurgie|op[ée]ration)/i.test(cleanW)) {
-      const prefix = /(feebar|febar|malade|doom|xale)/i.test(cleanW) ? "Yàlla na la Yàlla wéral ! " : "";
+    // 8. Pharmacie & Médicaments (50 %)
+    if (/(pharmacie|farmasi|garab|garap|ordonnance|ordonans|bon\s+de\s+commande|m[ée]dicament|officine)/i.test(cleanW)) {
       return {
-        response: `${prefix}Ak sa carte SenMutuelles, mutuelle bi dafay fay 80 % ba 100 % ci hôpitaux agréés yi ci Dakar (Hôpital Principal, CHU de Fann, Le Dantec, Abass Ndao ak Dalal Jamm) ci lettre de garantie.`,
+        response: "Ci farmasi buñu àndal, kayitu garab bi dafay fay genn-wàll bi (50 %) ci garab génériques yi ci sa ordonnance. Farmasi bi day skaner sa kàrt ci saa si.",
         replyLang: 'wo'
       };
     }
-    // 11. Ayants droit / Enfants mineurs
-    if (/(ayant|enfant|mineur|\bxale\b|\bkhale\b|\bdoom\b|\bdom\b|njaboot|diabot|famille)/i.test(cleanW) && !/(tarif|prix|cotisation|combien|ñaata|niata|gnata|fay)/i.test(cleanW)) {
+    // 9. Hôpitaux agréés à Dakar (liste)
+    if (/(h[ôo]pit(al|aux)|opit(aal|al)|lopital|\bfann\b|principal|dantec|abass|dalal\s*jamm|ban\s+(opit|fajukaay)|fan\s+la[ñn]uy\s+faju)/i.test(cleanW)) {
       return {
-        response: "Say xale yu amagul 18 at dañuy rattaché direct ci sa carte CSU. Boo scanner sa QR code, seen tur ak seen droits pédiatrie dañuy feeñ ci saa si.",
+        response: "Opitaal yiñu àndal ci Ndakaaru ñooy Opitaal Pirinsipal, Opitaal Faan, Opitaal Dantek, Abaas Ndaw ak Dalal Jàmm. Ak kayitu fajukaay, mituwèl bi day fay juróom-ñett fukk ba téeméer ci téeméer.",
         replyLang: 'wo'
       };
     }
-    // 12. Tarifs / Cotisations / Prix
+    // 10. Se soigner, maladie, douleur, enfant/femme malade, prise en charge
+    if (/(prise\s+en\s+charge|en\s+charge|lettre\s+de\s+garantie|garantie|fajukaay|fadjoukay|\bfaju\b|fadjou|feebar|febar|malade|metti|biir|tank|bopp|soxna|doom|xale|khale|chirurgie|op[ée]ration)/i.test(cleanW)) {
+      return {
+        response: "Ngir faju, demal ci Opitaal Pirinsipal, Faan, Dantek, Abaas Ndaw walla Dalal Jàmm ak sa kayitu fajukaay (80 % ba 100 %), te garab yi ci farmasi genn-wàll bi la.",
+        replyLang: 'wo'
+      };
+    }
+    // 11. Tarifs / Cotisations / Prix (4 500 FCFA)
     if (/(cotisation|cotizasyon|tarif|prix|ñata|ñaata|nyata|gnata|niata|combien|\bfay\b|\bfey\b|khaliss|xaalis|wave|orange\s*money|4\s*500|4500)/i.test(cleanW) && !/(adhes|adh[ée]r|inscri|\bbokk|\bbokke|\bbindu)/i.test(cleanW)) {
       return {
-        response: "Yomb na lool : kenn ki juróom-ñeenti téeméer (4 500 FCFA) la ci at mi, maanaam ñaari téeméer ngir kàrt gi ak juróom-ñaari téeméer ci fay gi. Ngir njaboot gi, ñaari téeméer kàrt njiitu kër gi ak juróom-ñaari téeméer ci nit ku nekk. Mën nga fay ci Weew walla Oraas Moni.",
+        response: "Yomb na lool : kenn ki juróom-ñeenti téeméer (4 500 FCFA) la ci at mi (ñaari téeméer kàrt gi ak juróom-ñaari téeméer ci fay gi). Njaboot gi ñaari téeméer kàrt njiitu kër gi ak juróom-ñaari téeméer ci nit ku nekk. Mën nga fay ci Weew walla Oraas Moni.",
         replyLang: 'wo'
       };
     }
-    // 13. Adhésion / Inscription / Bokk (inclut variantes phonétiques Whisper ex: "baboku si mutuel", "nanlai dek baboku")
+    // 12. Adhésion / Inscription / Bokk
     if (/(adhes|adh[ée]r|inscri|\bbokk|\bbokke|\bboke\b|baboku|boku\s+si|nanlai\s+de[kf]\s+b|\bbindu|binndou|nouvelle\s+carte)/i.test(cleanW)) {
       return {
-        response: "Ngir bokk ci mutuelle bi, yomb na lool : demal ci Services en ligne, Nouvelle adhésion. Bindal sa tur, dugal sa photo ak sa CNI, te fay 4 500 FCFA ci Wave walla Orange Money.",
+        response: "Ngir bokk ci mituwèl bi, demal ci liggéey ci internet bi, tànn bindu gu bees. Bindal sa tur, dugal sa nataal ak sa kàrtu identite, te fay juróom-ñeenti téeméer (4 500 FCFA) ci Weew walla Oraas Moni.",
         decodedText: "Naka laay def ba bokk ci mutuelle bi ?",
         replyLang: 'wo'
       };
     }
-    // 14. Couverture sanitaire / CMU / CSU général (inclut "mutuelu", "mutuel")
-    if (/(csu|cmu|couverture|w[ée]r[- ]?gi[- ]?yaram|wergu\s*yaram|mutuelle|mutuelu|\bmutuel\b)/i.test(cleanW) && cleanW.split(/\s+/).length <= 24) {
+    // 13. Couverture sanitaire / CMU / CSU / Mutuelle général (avantages)
+    if (/(csu|cmu|couverture|w[ée]r[- ]?gi[- ]?yaram|wergu\s*yaram|mutuelle|mutuelu|\bmutuel\b|avantage|ndam|mboloo)/i.test(cleanW)) {
       return {
-        response: "CSU walla CMU mooy Couverture Sanitaire Universelle ci Sénégal. Ak SenMutuelles, 4 500 FCFA rekk ci at mi, dafa lay may 80 % ba 100 % ci hôpitaux agréés yi, 50 % ci garab yi ci pharmacie ak 100 % gratuité ci maternité.",
+        response: "CSU mooy kàttanu wér-gi-yaram bu Unamusk ci Sénégal. Dafa lay may juróom-ñett fukk ba téeméer ci téeméer ci opitaal yi, genn-wàll bi ci farmasi, te jiggéen ju ëmb doo fay dara.",
         replyLang: 'wo'
       };
     }
-    // 15. Remerciements / Jërëjëf
-    if (/(jerejef|j[eë]r[eë]j[eë]f|dieuredieuf|merci)/i.test(cleanW) && cleanW.split(/\s+/).length <= 6) {
+    // 14. Remerciements / Jërëjëf
+    if (/(jerejef|j[eë]r[eë]j[eë]f|dieuredieuf|merci)/i.test(cleanW) && cleanW.split(/\s+/).length <= 8) {
       return {
-        response: "Jërëjëf sa mbokk ! Ci sa loxo laa nekk saa su nekk ci SenMutuelles. Yàlla na la Yàlla may wér !",
+        response: "Jërëjëf sa mbokk ! Ci sa loxo laa nekk saa su nekk ci Sèn Mutuwèl. Yàlla na la Yàlla may wér !",
         replyLang: 'wo'
       };
     }
-    // 16. Au revoir / Ba beneen
-    if (/(ba\s+beneen|au\s+revoir|bonne\s+journ|bonne\s+soir)/i.test(cleanW) && cleanW.split(/\s+/).length <= 6) {
+    // 15. Salutations pures (Nanga def, Salaamaalekum, etc.)
+    if (/^(salamaalekum|salamalekoum|asalaa|salaam|nanga\s*def|na\s+nga\s+def|nangadef|naka\s+nga|no\s+def|jamm\s+rekk|diam\s+rek|zahara|zara|bonjour|allo)/i.test(cleanW) && cleanW.split(/\s+/).length <= 8) {
       return {
-        response: "Ba beneen yoon ! Yàlla na jàmm yàgg. Saa soo soxlaa ndimbal ci sa mutuelle, dellusil rekk.",
-        replyLang: 'wo'
-      };
-    }
-    // 17. Salutations pures (Nanga def, Salaamaalekum, etc.)
-    if (/^(salamaalekum|salamalekoum|asalaa|salaam|nanga\s*def|na\s+nga\s+def|nangadef|naka\s+nga|no\s+def|jamm\s+rekk|diam\s+rek|zahara|zara|bonjour|allo)/i.test(cleanW) && cleanW.split(/\s+/).length <= 6) {
-      return {
-        response: "Salamaalekum ! Màngi fi rekk alxandulillaah. Man la Zahara ci SenMutuelles. Lan laa la mënee dimbali tey ci sa couverture maladie ?",
+        response: "Nanga def ! Jàmm rekk alxandulillaah. Man la Saara, sa ndaw ci Sèn Mutuwèl. Lan laa la mënee dimbali tey ?",
         replyLang: 'wo'
       };
     }
@@ -2695,11 +2684,39 @@ async function handleTtsRequest(req, res) {
     }
 
     // 1. VOIE EXCLUSIVE WOLOF FÉMININE DAKAROISE :
-    //    - Primaire : micro-service local wolof-tts:5005 configuré avec la voix féminine dakaroise
-    //      de référence (/app/reference_dakaroise.wav) — rapide (< 2 s) et 100 % voix féminine.
-    //    - Repli uniquement : Oolel-Voices UNIQUEMENT si un prompt vocal féminin est actif (jamais prompt=default masculin).
+    //    - Primaire GPU : Modal Serverless XTTS-v2 (muhamadul/xtts-v2-wolof + reference_dakaroise.wav)
+    //      -> 100 % vraie voix et accent Wolof de Dakar sur TOUTES les phrases libres, MP3 32 kbps mis en cache local.
+    //    - Repli CPU local : wolof-tts:5005 si Modal n'est pas configuré ou momentanément indisponible.
     //    RÈGLE ABSOLUE : la voix française (DeniseNeural) ne doit JAMAIS lire du Wolof !
     if (isWolof) {
+      const modalTtsUrl = (process.env.ZAHARA_MODAL_TTS_URL || '').trim();
+      const modalTtsToken = (process.env.ZAHARA_MODAL_TOKEN || '').trim();
+      if (modalTtsUrl) {
+        try {
+          const modalRes = await fetch(modalTtsUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ text: cleanText, token: modalTtsToken }),
+            signal: AbortSignal.timeout(45000)
+          });
+          if (modalRes.ok) {
+            const mp3Buf = Buffer.from(await modalRes.arrayBuffer());
+            if (mp3Buf.length > 500) {
+              const h = crypto.createHash('md5').update(`oolel_wo_${cleanText.toLowerCase()}`).digest('hex');
+              try { fs.writeFileSync(path.join(ttsCacheDir, `${h}.mp3`), mp3Buf); } catch { /* ignore */ }
+              res.setHeader('Content-Type', 'audio/mpeg');
+              res.setHeader('Cache-Control', 'public, max-age=86400');
+              res.setHeader('X-TTS-Cache', 'ZAHARA_XTTS_V2_DAKAR_GPU');
+              return res.send(mp3Buf);
+            }
+          } else {
+            console.warn(`[TTS] Modal GPU HTTP ${modalRes.status}`);
+          }
+        } catch (modalErr) {
+          console.warn(`[TTS] Modal GPU fallback -> local wolof-tts (${modalErr.message})`);
+        }
+      }
+
       const wolofTtsBase = process.env.WOLOF_TTS_URL || process.env.TTS_SERVER_URL || 'http://wolof-tts:5005';
       for (let attempt = 1; attempt <= 2; attempt += 1) {
         try {
